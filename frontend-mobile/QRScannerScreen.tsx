@@ -4,11 +4,11 @@ import { useAttendanceCheckin } from './useAttendanceCheckin';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, AppState, Linking, Pressable,
-  Modal, ScrollView, StyleSheet, Text, View,
+  Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 const BLUE = '#1765EE';
@@ -16,6 +16,13 @@ const BLUE = '#1765EE';
 export default function QRScannerScreen() {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const focused = useIsFocused();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [cameraHeight, setCameraHeight] = useState(0);
+  const availableHeight = Math.max(0, (cameraHeight || height - 80) - insets.top);
+  const compact = availableHeight < 650;
+  const frameSize = Math.max(80, Math.min(300, (width - 56) * 0.88,
+    availableHeight - (compact ? 235 : 320)));
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
@@ -118,7 +125,8 @@ export default function QRScannerScreen() {
 
   if (scanning) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#101828' }}>
+      <View style={s.cameraScreen}
+        onLayout={event => setCameraHeight(event.nativeEvent.layout.height)}>
         <View style={{
           position: 'absolute',
           top: 0, bottom: 0, left: 0, right: 0,
@@ -148,6 +156,7 @@ export default function QRScannerScreen() {
             justifyContent: 'center',
             alignItems: 'center',
             paddingHorizontal: 28,
+            paddingTop: insets.top,
           }}
         >
           <View style={{
@@ -157,7 +166,7 @@ export default function QRScannerScreen() {
           }}>
             <View style={{
               paddingHorizontal: 18,
-              paddingVertical: 12,
+              paddingVertical: compact ? 8 : 12,
               borderRadius: 24,
               backgroundColor: 'rgba(10,25,48,0.80)',
               flexDirection: 'row',
@@ -170,11 +179,11 @@ export default function QRScannerScreen() {
 
             <Text style={{
               color: 'white',
-              fontSize: 25,
+              fontSize: compact ? 21 : 25,
               fontWeight: '800',
               textAlign: 'center',
-              marginTop: 18,
-              marginBottom: 28,
+              marginTop: compact ? 10 : 18,
+              marginBottom: compact ? 12 : 28,
               textShadowColor: 'rgba(0,0,0,0.6)',
               textShadowOffset: { width: 0, height: 1 },
               textShadowRadius: 6,
@@ -183,9 +192,8 @@ export default function QRScannerScreen() {
             </Text>
 
             <View style={{
-              width: '88%',
-              maxWidth: 300,
-              aspectRatio: 1,
+              width: frameSize,
+              height: frameSize,
               borderRadius: 24,
               borderWidth: 1,
               borderColor: 'rgba(255,255,255,0.45)',
@@ -200,8 +208,8 @@ export default function QRScannerScreen() {
 
             <View style={{
               width: '100%',
-              marginTop: 28,
-              padding: 20,
+              marginTop: compact ? 12 : 28,
+              padding: compact ? 12 : 20,
               borderRadius: 22,
               backgroundColor: 'rgba(10,25,48,0.85)',
               borderWidth: 1,
@@ -217,7 +225,7 @@ export default function QRScannerScreen() {
                 justifyContent: 'center',
                 alignItems: 'center',
                 gap: 7,
-                marginTop: 16,
+                marginTop: compact ? 8 : 16,
               }}>
                 <Ionicons name="scan-outline" size={16} color="#93C5FD" />
                 <Text style={{ color: '#BFDBFE', fontSize: 12 }}>
@@ -483,7 +491,7 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 26,
   },
   buttonPressed: { opacity: 0.8 },
-  buttonText: { color: 'white', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: 'white', fontSize: 16, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   note: { color: '#94A3B8', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 18 },
   errorText: { color: '#C2410C', textAlign: 'center', marginTop: 12 },
   deviceBackdrop: {

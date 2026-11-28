@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -217,6 +218,9 @@ export default function LeaveRequestsScreen() {
     }
     submittingRef.current = true;
     setSubmitting(true);
+    Keyboard.dismiss();
+    setChooseCourse(false);
+    setShowCalendar(false);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     try {
@@ -284,11 +288,13 @@ export default function LeaveRequestsScreen() {
           <Text style={s.subtitle}>Gửi yêu cầu và theo dõi kết quả duyệt của giảng viên.</Text>
           <View style={s.segment}>
             <Pressable accessibilityRole="button"
+              disabled={submitting}
               onPress={() => setView('form')}
               style={[s.segmentButton, view === 'form' && s.segmentSelected]}>
               <Text style={[s.segmentText, view === 'form' && s.segmentTextSelected]}>Gửi đơn</Text>
             </Pressable>
             <Pressable accessibilityRole="button"
+              disabled={submitting}
               onPress={() => setView('history')}
               style={[s.segmentButton, view === 'history' && s.segmentSelected]}>
               <Text style={[s.segmentText, view === 'history' && s.segmentTextSelected]}>Lịch sử đơn</Text>
@@ -296,7 +302,7 @@ export default function LeaveRequestsScreen() {
           </View>
 
           {view === 'form' ? (
-            <View style={s.card}>
+            <View style={s.card} pointerEvents={submitting ? 'none' : 'auto'}>
               <Text style={s.label}>Môn học</Text>
               {coursesLoading ? <ActivityIndicator color={BLUE} style={s.spinner} /> : coursesError ? (
                 <View style={s.notice}>
@@ -348,6 +354,7 @@ export default function LeaveRequestsScreen() {
               <Text style={s.label}>Lý do xin nghỉ</Text>
               <TextInput
                 value={reason}
+                editable={!submitting}
                 onChangeText={setReason}
                 multiline
                 textAlignVertical="top"
@@ -393,7 +400,7 @@ export default function LeaveRequestsScreen() {
                   <Text style={s.emptyText}>Bạn chưa gửi đơn xin nghỉ nào.</Text>
                 </View>
               ) : history.map((request, index) => {
-                const info = statusInfo[request.status] || {
+                const info = statusInfo[(request.status || '').trim().toUpperCase()] || {
                   label: 'Chưa xác định', color: '#667085', background: '#EAECF0',
                 };
                 const requested = request.requestedDate || request.requested_date;
@@ -454,12 +461,12 @@ const s = StyleSheet.create({
   attachLabel: { color: BLUE, fontWeight: '700', fontSize: 13, flex: 1 },
   preview: { width: '100%', height: 185, backgroundColor: '#F7F9FC', borderRadius: 12 },
   removeText: { color: '#B42318', paddingVertical: 10, fontSize: 13, textAlign: 'center' },
-  submit: { minHeight: 54, backgroundColor: BLUE, marginTop: 16, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  submit: { minHeight: 54, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: BLUE, marginTop: 16, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   disabled: { opacity: 0.5 },
-  submitText: { color: 'white', fontWeight: '800', fontSize: 15 },
+  submitText: { color: 'white', fontWeight: '800', fontSize: 15, flexShrink: 1, textAlign: 'center' },
   historyArea: { gap: 12 },
   historyCard: { backgroundColor: 'white', padding: 18, borderRadius: 18, gap: 10 },
   reasonText: { fontSize: 13, color: '#475467', lineHeight: 20 },
-  status: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12 },
+  status: { alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12 },
   emptyText: { color: '#667085', marginTop: 8 },
 });

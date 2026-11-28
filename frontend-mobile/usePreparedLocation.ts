@@ -20,6 +20,7 @@ export function usePreparedLocation(enabled: boolean) {
       subscription.current = null;
       setPosition(null);
       setBusy(false);
+      setSettings(false);
       setMessage('Cho phép vị trí để chuẩn bị điểm danh.');
     }
     return () => {
