@@ -35,8 +35,32 @@ const BLUE = '#1765EE';
 type User = {
   id: number;
   username: string;
+  full_name?: string | null;
+  fullName?: string | null;
+  name?: string | null;
+  email?: string | null;
   role: string;
 };
+
+function getDisplayName(user: User): string {
+  const fullName = (user.full_name || user.fullName || user.name || '').trim();
+  return fullName || user.username;
+}
+
+function getAvatarInitials(user: User): string {
+  const fullName = (user.full_name || user.fullName || user.name || '').trim();
+  if (fullName) {
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    if (parts.length === 1) {
+      return parts[0].slice(0, 2).toUpperCase();
+    }
+  }
+  const code = (user.username || 'SV').trim();
+  return code.slice(0, 2).toUpperCase();
+}
 
 type Tabs = {
   Home: undefined;
@@ -79,7 +103,11 @@ function ScanScreen() {
 }
 
 type Course = {
-  id: number; code: string; name: string; lecturer_username: string | null;
+  id: number;
+  code: string;
+  name: string;
+  lecturer_username: string | null;
+  lecturer_full_name?: string | null;
 };
 type Attendance = {
   course_id: number; course_code: string; course_name: string;
@@ -220,6 +248,9 @@ function HomeScreen({
         ? 'Quản trị viên'
         : 'Giảng viên';
 
+  const displayName = getDisplayName(user);
+  const avatarText = getAvatarInitials(user);
+
   function confirmLogout() {
     Alert.alert('Đăng xuất?', 'Bạn muốn đăng xuất khỏi tài khoản này?', [
       { text: 'Huỷ', style: 'cancel' },
@@ -246,12 +277,10 @@ function HomeScreen({
           <View style={s.greetingColumn}>
             <Text style={s.brand}>SMART CLASSROOM</Text>
             <Text style={s.greeting}>Chào bạn,</Text>
-            <Text style={s.name}>{user.username}</Text>
+            <Text style={s.name}>{displayName}</Text>
           </View>
           <View style={s.avatar}>
-            <Text style={s.avatarText}>
-              {user.username.slice(0, 1).toUpperCase()}
-            </Text>
+            <Text style={s.avatarText}>{avatarText}</Text>
           </View>
         </View>
 
@@ -264,13 +293,15 @@ function HomeScreen({
             <Ionicons name="shield-checkmark-outline" size={25} color="#BFD7FF" />
           </View>
 
-          <Text style={s.cardName}>{user.username}</Text>
-          <Text style={s.cardSubtitle}>{roleLabel}</Text>
+          <Text style={s.cardName}>{displayName}</Text>
+          <Text style={s.cardSubtitle}>{roleLabel} · ID #{user.id}</Text>
 
           <View style={s.cardDivider} />
           <View style={s.rowBetween}>
-            <Text style={s.cardSubtitle}>Mã tài khoản</Text>
-            <Text style={s.cardId}>#{user.id}</Text>
+            <Text style={s.cardSubtitle}>
+              {user.role === 'STUDENT' ? 'Mã sinh viên (MSSV)' : 'Mã tài khoản'}
+            </Text>
+            <Text style={s.cardId}>{user.username}</Text>
           </View>
         </View>
 
@@ -328,7 +359,9 @@ function HomeScreen({
           : courses.items.map(course => <View key={course.id} style={s.dataCard}>
               <Text style={s.actionTitle}>{course.name}</Text>
               <Text style={s.actionSubtitle}>Mã môn: {course.code}</Text>
-              <Text style={s.actionSubtitle}>Giảng viên: {course.lecturer_username || 'Chưa phân công'}</Text>
+              <Text style={s.actionSubtitle}>
+                Giảng viên: {(course.lecturer_full_name || '').trim() || course.lecturer_username || 'Chưa phân công'}
+              </Text>
             </View>)}
 
         <View style={s.tip}>
@@ -736,7 +769,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: BLUE, fontSize: 22, fontWeight: '700' },
+  avatarText: { color: BLUE, fontSize: 18, fontWeight: '700' },
   studentCard: {
     backgroundColor: '#1765EE',
     borderRadius: 24,

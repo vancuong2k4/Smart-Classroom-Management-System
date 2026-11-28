@@ -13,6 +13,7 @@ const BASE_SELECT = `
            c.name,
            c.lecturer_id,
            u.username AS lecturer_username,
+           u.full_name AS lecturer_full_name,
            (SELECT COUNT(*)::int FROM enrollments e WHERE e.course_id = c.id) AS student_count,
            c.total_sessions,
            c.max_absences,
