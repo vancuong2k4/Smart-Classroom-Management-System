@@ -243,7 +243,7 @@ function HomeScreen({
       <ScrollView contentContainerStyle={s.homeContent}
         refreshControl={<RefreshControl refreshing={courses.loading} onRefresh={courses.refresh} tintColor={BLUE} />}>
         <View style={s.rowBetween}>
-          <View>
+          <View style={s.greetingColumn}>
             <Text style={s.brand}>SMART CLASSROOM</Text>
             <Text style={s.greeting}>Chào bạn,</Text>
             <Text style={s.name}>{user.username}</Text>
@@ -274,15 +274,6 @@ function HomeScreen({
           </View>
         </View>
 
-        <Text style={s.sectionTitle}>Môn học của bạn</Text>
-        {courses.loading || courses.error || !courses.items.length
-          ? <DataMessage loading={courses.loading} error={courses.error}
-              empty="Bạn chưa đăng ký môn học nào." onRetry={courses.refresh} />
-          : courses.items.map(course => <View key={course.id} style={s.dataCard}>
-              <Text style={s.actionTitle}>{course.name}</Text>
-              <Text style={s.actionSubtitle}>Mã môn: {course.code}</Text>
-              <Text style={s.actionSubtitle}>Giảng viên: {course.lecturer_username || 'Chưa phân công'}</Text>
-            </View>)}
         <Text style={s.sectionTitle}>Điểm danh hôm nay</Text>
 
         <Pressable
@@ -329,6 +320,16 @@ function HomeScreen({
           </View>
           <Ionicons name="chevron-forward" size={20} color="#98A2B3" />
         </Pressable>
+
+        <Text style={s.sectionTitle}>Môn học của bạn</Text>
+        {courses.loading || courses.error || !courses.items.length
+          ? <DataMessage loading={courses.loading} error={courses.error}
+              empty="Bạn chưa đăng ký môn học nào." onRetry={courses.refresh} />
+          : courses.items.map(course => <View key={course.id} style={s.dataCard}>
+              <Text style={s.actionTitle}>{course.name}</Text>
+              <Text style={s.actionSubtitle}>Mã môn: {course.code}</Text>
+              <Text style={s.actionSubtitle}>Giảng viên: {course.lecturer_username || 'Chưa phân công'}</Text>
+            </View>)}
 
         <View style={s.tip}>
           <Ionicons name="information-circle-outline" size={21} color={BLUE} />
@@ -718,15 +719,16 @@ const s = StyleSheet.create({
   },
   footerText: { color: '#98A2B3', fontSize: 11 },
   homeContent: { padding: 24, gap: 20, paddingBottom: 30 },
+  greetingColumn: { flex: 1, minWidth: 0 },
   greeting: { color: '#7A8496', fontSize: 14, marginTop: 17 },
   name: {
     color: '#14213A',
     fontSize: 26,
     fontWeight: '800',
     marginTop: 3,
-    maxWidth: 255,
   },
   avatar: {
+    flexShrink: 0,
     width: 48,
     height: 48,
     borderRadius: 17,
@@ -741,8 +743,9 @@ const s = StyleSheet.create({
     padding: 22,
     marginTop: 4,
   },
-  lightBadge: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  lightBadge: { flex: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
   whiteSmall: {
+    flexShrink: 1,
     color: '#DFEBFF',
     fontSize: 9,
     fontWeight: '700',
