@@ -87,7 +87,8 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
 ### 2. Giảng Viên (Lecturer) — *Web Portal*
 - **Quản lý lớp học phần:**
   - Cấu hình chỉ số đào tạo: Tổng số buổi học phần (`total_sessions`, mặc định 10-15 buổi) và Số buổi vắng tối đa cho phép (`max_absences`, mặc định 2 buổi).
-  - Quản lý danh sách sinh viên ghi danh vào lớp (thêm/xóa hàng loạt sinh viên).
+  - Quản lý danh sách sinh viên ghi danh vào lớp: Thêm/xóa sinh viên thủ công.
+  - **Import danh sách sinh viên tự động từ file Excel/CSV:** Nhận diện linh hoạt cột MSSV (tiêu đề `mssv`, `ma_sv`, `student_id`, `username`...), tự động lọc trùng lặp, xem trước (Preview) danh sách trước khi nạp; báo cáo chi tiết sinh viên thêm mới, sinh viên đã có sẵn, cảnh báo sinh viên chưa có tài khoản; hỗ trợ tải file mẫu `.xlsx` và đính kèm danh sách ngay khi tạo môn học mới.
 - **Mở phiên điểm danh thông minh theo Buổi học thực tế (Session Numbering):**
   - Giảng viên chủ động chọn cụ thể Buổi học cần mở (Buổi 1, Buổi 2... / Tổng số buổi) với huy hiệu nhận biết buổi đã học (`✓ Đã học`), đang mở (`🔥 Đang mở`) hoặc chưa học, kèm cảnh báo khi mở lại buổi cũ.
   - Trình duyệt tự động lấy tọa độ GPS hiện tại của giảng viên qua HTML5 Geolocation (không cần nhập kinh/vĩ độ thủ công).
@@ -99,9 +100,10 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
 - **Duyệt Đơn xin nghỉ phép trực tuyến:**
   - Xem danh sách đơn xin nghỉ kèm lý do và ảnh minh chứng (giấy khám bệnh, giấy triệu tập...).
   - Thao tác Duyệt (`APPROVED`) hoặc Từ chối (`REJECTED`): Khi duyệt, hệ thống tự động đồng bộ buổi học đó thành trạng thái **`EXCUSED` (Nghỉ có phép)**, không tính vào số buổi vắng không phép.
-- **Thống kê & Báo cáo Điểm danh (Analytics & Sổ Điểm danh Chi tiết):**
+- **Thống kê, Sổ Điểm danh Chi tiết & Điểm danh Thủ công (Analytics, Manual Override & Audit Log):**
   - **Lộ trình buổi học (Roadmap Cards):** Hiển thị thẻ từng buổi học trực quan theo tiến độ học phần.
   - **Sổ Điểm danh Chi tiết từng buổi (Modal Popup):** Click vào từng buổi học để mở danh sách 100% sinh viên lớp, phân loại 5 trạng thái: Có mặt (`PRESENT`), Đi muộn (`LATE`), Nghỉ có phép (`EXCUSED`), Vi phạm vị trí (`INVALID_LOCATION`), Vắng không phép (`ABSENT`), kèm bộ lọc nhanh, tìm kiếm sinh viên, khoảng cách GPS và IP.
+  - **Điểm danh Thủ công có Nhật ký (Manual Override & Audit Log):** Cho phép Giảng viên sửa trạng thái điểm danh trực tiếp cho sinh viên gặp sự cố (hết pin, lỗi camera, nhiễu GPS...) với lý do bắt buộc; mọi thay đổi được lưu vết nguyên tử (Ai sửa, trạng thái cũ $\rightarrow$ mới, lý do, thời gian) và hiển thị theo từng buổi học lẫn toàn môn học.
   - **Cảnh báo Cấm thi tự động:** Tự động gắn nhãn đỏ **`CẤM THI`** khi `absent_count > max_absences`.
   - Xuất báo cáo bảng điểm danh ra file Excel/CSV chuẩn mã hóa UTF-8 kèm BOM.
 
@@ -337,9 +339,12 @@ Tất cả các API trả về theo chuẩn JSON thống nhất:
 - `POST   /api/courses/:id/students` — Ghi danh sinh viên vào lớp theo danh sách `usernames`.
 
 ### 4. Phiên Điểm Danh & QR Code (Sessions & Attendance)
-- `POST /api/courses/:id/sessions` — Giảng viên mở phiên điểm danh (truyền GPS bục giảng, bán kính, thời gian muộn). Tự động liên kết các đơn nghỉ phép đã duyệt.
-- `POST /api/sessions/:sessionId/close` — Đóng sớm phiên điểm danh.
-- `POST /api/attendance/checkin` — Sinh viên gửi mã QR token, GPS, IP và `deviceId` để điểm danh chống gian lận.
+- `POST  /api/courses/:id/sessions` — Giảng viên mở phiên điểm danh (chọn `session_number`, GPS bục giảng, bán kính, thời gian muộn). Tự động liên kết các đơn nghỉ phép đã duyệt.
+- `POST  /api/sessions/:sessionId/close` — Đóng sớm phiên điểm danh.
+- `POST  /api/attendance/checkin` — Sinh viên gửi mã QR token, GPS, IP và `deviceId` để điểm danh chống gian lận.
+- `PATCH /api/attendance/manual` — Giảng viên / Admin điểm danh thủ công hoặc sửa trạng thái cho sinh viên kèm lý do bắt buộc (tự động ghi Audit Log).
+- `GET   /api/attendance/audit-logs/session/:sessionId` — Xem nhật ký chỉnh sửa điểm danh theo từng phiên học.
+- `GET   /api/attendance/audit-logs/course/:courseId` — Xem nhật ký chỉnh sửa điểm danh của toàn bộ lớp học phần.
 
 ### 5. Đơn Xin Nghỉ Phép Trực Tuyến (Leave Requests)
 - `POST  /api/leave-requests` — Sinh viên nộp đơn xin nghỉ kèm ngày nghỉ, lý do và ảnh minh chứng.
@@ -368,7 +373,7 @@ Dự án được xây dựng và duy trì bởi nhóm 3 thành viên:
 
 ## 📑 Tài Liệu Tham Khảo Thêm
 - Chi tiết quy tắc nghiệp vụ & coding conventions: xem [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md).
-- Nhật ký quá trình thực hiện từng Task (từ T001 đến T022): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
+- Nhật ký quá trình thực hiện từng Task (từ T001 đến T023): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
 
 ---
 

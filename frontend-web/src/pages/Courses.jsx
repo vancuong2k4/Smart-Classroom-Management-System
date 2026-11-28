@@ -12,9 +12,15 @@ import {
   AlertCircle,
   GraduationCap,
   UserCheck,
-  ClipboardList
+  ClipboardList,
+  FileSpreadsheet,
+  Download,
+  Upload,
+  CheckCircle,
+  AlertTriangle
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { parseStudentExcel, downloadStudentExcelTemplate } from '../utils/studentExcelParser';
 
 function Courses() {
   // 1. Đọc currentUser từ localStorage.getItem('user') để xác định isAdmin
@@ -54,6 +60,21 @@ function Courses() {
 
   // Trạng thái Form nhập thêm sinh viên (Username / MSSV)
   const [studentInput, setStudentInput] = useState('');
+
+  // Trạng thái Modal Import Danh sách Sinh viên từ Excel / CSV
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importingCourse, setImportingCourse] = useState(null);
+  const [selectedImportFile, setSelectedImportFile] = useState(null);
+  const [parsedStudentData, setParsedStudentData] = useState(null);
+  const [parsingExcel, setParsingExcel] = useState(false);
+  const [importExcelError, setImportExcelError] = useState('');
+  const [submittingImportStudents, setSubmittingImportStudents] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+
+  // Trạng thái đính kèm file Excel khi Tạo Lớp Học Mới (Tùy chọn)
+  const [createCourseParsedData, setCreateCourseParsedData] = useState(null);
+  const [createCourseFileError, setCreateCourseFileError] = useState('');
+  const [parsingCreateCourseFile, setParsingCreateCourseFile] = useState(false);
 
   // Danh sách môn học / lớp học phần từ Backend
   const [courses, setCourses] = useState([]);
@@ -150,6 +171,29 @@ function Courses() {
     loadStudents();
   }, [selectedCourseId, fetchStudents]);
 
+  // Xử lý chọn file Excel khi tạo lớp học phần mới
+  const handleCreateCourseFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setCreateCourseParsedData(null);
+      setCreateCourseFileError('');
+      return;
+    }
+
+    setParsingCreateCourseFile(true);
+    setCreateCourseFileError('');
+    try {
+      const result = await parseStudentExcel(file);
+      setCreateCourseParsedData(result);
+    } catch (err) {
+      console.error('Lỗi đọc file Excel khi tạo lớp:', err);
+      setCreateCourseFileError(err.message || 'Không thể đọc file Excel/CSV!');
+      setCreateCourseParsedData(null);
+    } finally {
+      setParsingCreateCourseFile(false);
+    }
+  };
+
   // 4. Modal "Thêm khóa học":
   // - Chuẩn hóa payload: code (trim()), name (trim())
   // - Nếu là ADMIN và có chọn giảng viên: gửi thêm lecturerId: Number(newCourseLecturerId)
@@ -186,11 +230,29 @@ function Courses() {
       const response = await axiosClient.post('/courses', payload);
       const createdCourse = response.data?.course || response?.course || response.data || response;
 
+      // Nếu có đính kèm file danh sách sinh viên ban đầu, nạp tự động vào lớp
+      if (createdCourse?.id && createCourseParsedData?.usernames?.length > 0) {
+        try {
+          const targetUsernames = createCourseParsedData.usernames;
+          const BATCH_SIZE = 150;
+          for (let i = 0; i < targetUsernames.length; i += BATCH_SIZE) {
+            const chunk = targetUsernames.slice(i, i + BATCH_SIZE);
+            await axiosClient.post(`/courses/${createdCourse.id}/students`, {
+              usernames: chunk,
+            });
+          }
+        } catch (enrollErr) {
+          console.error('Lỗi khi tự động nạp sinh viên từ file:', enrollErr);
+        }
+      }
+
       setNewCourseName('');
       setNewCourseCode('');
       setNewCourseLecturerId('');
       setNewCourseTotalSessions('10');
       setNewCourseMaxAbsences('2');
+      setCreateCourseParsedData(null);
+      setCreateCourseFileError('');
       setShowAddCourseModal(false);
       await fetchCourses();
       if (createdCourse?.id) {
@@ -207,6 +269,94 @@ function Courses() {
       alert(`Lỗi tạo lớp học: ${errMsg}`);
     } finally {
       setSubmittingCourse(false);
+    }
+  };
+
+  // 4b. Các hàm xử lý Import Sinh viên từ Excel / CSV
+  const handleOpenImportModal = (course) => {
+    setImportingCourse(course);
+    setSelectedImportFile(null);
+    setParsedStudentData(null);
+    setImportExcelError('');
+    setImportResult(null);
+    setShowImportModal(true);
+  };
+
+  const handleCloseImportModal = () => {
+    setShowImportModal(false);
+    setImportingCourse(null);
+    setSelectedImportFile(null);
+    setParsedStudentData(null);
+    setImportExcelError('');
+    setImportResult(null);
+  };
+
+  const handleImportFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSelectedImportFile(file);
+    setParsingExcel(true);
+    setImportExcelError('');
+    setImportResult(null);
+
+    try {
+      const result = await parseStudentExcel(file);
+      setParsedStudentData(result);
+    } catch (err) {
+      console.error('Lỗi đọc file Excel/CSV:', err);
+      setImportExcelError(err.message || 'Không thể đọc file danh sách sinh viên!');
+      setParsedStudentData(null);
+    } finally {
+      setParsingExcel(false);
+    }
+  };
+
+  const handleExecuteImportStudents = async () => {
+    if (!importingCourse?.id || !parsedStudentData?.usernames?.length) return;
+
+    setSubmittingImportStudents(true);
+    setImportExcelError('');
+    setImportResult(null);
+
+    try {
+      const targetUsernames = parsedStudentData.usernames;
+      const BATCH_SIZE = 150;
+      const totalAdded = [];
+      const totalAlreadyEnrolled = [];
+      const totalNotFound = [];
+      const totalNotStudent = [];
+
+      for (let i = 0; i < targetUsernames.length; i += BATCH_SIZE) {
+        const chunk = targetUsernames.slice(i, i + BATCH_SIZE);
+        const res = await axiosClient.post(`/courses/${importingCourse.id}/students`, {
+          usernames: chunk,
+        });
+        const data = res.data?.data || res.data || {};
+        if (Array.isArray(data.added)) totalAdded.push(...data.added);
+        if (Array.isArray(data.already_enrolled)) totalAlreadyEnrolled.push(...data.already_enrolled);
+        if (Array.isArray(data.not_found)) totalNotFound.push(...data.not_found);
+        if (Array.isArray(data.not_student)) totalNotStudent.push(...data.not_student);
+      }
+
+      setImportResult({
+        added: totalAdded,
+        already_enrolled: totalAlreadyEnrolled,
+        not_found: totalNotFound,
+        not_student: totalNotStudent,
+      });
+
+      // Tải lại danh sách sinh viên và lớp học để cập nhật sĩ số
+      if (selectedCourse?.id === importingCourse.id) {
+        await fetchStudents(importingCourse.id);
+      }
+      await fetchCourses();
+    } catch (err) {
+      console.error('Lỗi khi import sinh viên vào lớp:', err);
+      const errMsg = err.response?.data?.message || err.message || 'Có lỗi xảy ra trong quá trình thêm sinh viên vào lớp!';
+      setImportExcelError(errMsg);
+    } finally {
+      setSubmittingImportStudents(false);
     }
   };
 
@@ -539,8 +689,8 @@ function Courses() {
               </div>
             </div>
 
-            {/* Form Thêm Sinh viên bằng MSSV/Username */}
-            <form onSubmit={handleAddStudent} style={{ display: 'flex', gap: '8px' }}>
+            {/* Form Thêm Sinh viên bằng MSSV/Username & Nút Import Excel/CSV */}
+            <form onSubmit={handleAddStudent} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
               <input
                 type="text"
                 value={studentInput}
@@ -553,6 +703,27 @@ function Courses() {
                 style={{ backgroundColor: '#0068ff', color: '#ffffff', border: 'none', borderRadius: '10px', padding: '8px 14px', fontSize: '13px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
               >
                 <UserPlus size={16} /> Thêm SV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenImportModal(selectedCourse)}
+                style={{
+                  backgroundColor: '#ecfdf5',
+                  color: '#059669',
+                  border: '1px solid #a7f3d0',
+                  borderRadius: '10px',
+                  padding: '8px 14px',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                }}
+                title="Nhập danh sách sinh viên tự động từ file Excel (.xlsx, .xls) hoặc CSV"
+              >
+                <FileSpreadsheet size={16} /> Nhập từ Excel/CSV
               </button>
             </form>
           </div>
@@ -710,6 +881,47 @@ function Courses() {
                 </div>
               )}
 
+              {/* Tùy chọn nạp danh sách sinh viên ban đầu bằng file Excel/CSV */}
+              <div style={{ backgroundColor: '#f8fafc', padding: '12px', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: '600', color: '#081c36', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <FileSpreadsheet size={15} style={{ color: '#059669' }} />
+                    Danh sách sinh viên ban đầu (Tùy chọn)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={downloadStudentExcelTemplate}
+                    style={{ background: 'none', border: 'none', color: '#0068ff', fontSize: '11px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: 0 }}
+                    title="Tải file mẫu Excel chuẩn"
+                  >
+                    <Download size={12} /> File mẫu
+                  </button>
+                </div>
+                <input
+                  type="file"
+                  accept=".xlsx, .xls, .csv"
+                  onChange={handleCreateCourseFileChange}
+                  style={{ width: '100%', fontSize: '12px', color: '#475569' }}
+                />
+                {parsingCreateCourseFile && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#0068ff', marginTop: '6px' }}>
+                    <Loader2 size={12} className="animate-spin" />
+                    <span>Đang phân tích file...</span>
+                  </div>
+                )}
+                {createCourseFileError && (
+                  <div style={{ fontSize: '11px', color: '#ef4444', marginTop: '4px' }}>
+                    ⚠️ {createCourseFileError}
+                  </div>
+                )}
+                {createCourseParsedData && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#059669', marginTop: '6px', fontWeight: '500' }}>
+                    <CheckCircle size={13} />
+                    <span>Đã nhận diện <strong>{createCourseParsedData.total}</strong> sinh viên từ file {createCourseParsedData.fileName}</span>
+                  </div>
+                )}
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
                 <button
                   type="button"
@@ -717,6 +929,8 @@ function Courses() {
                     setShowAddCourseModal(false);
                     setNewCourseTotalSessions('10');
                     setNewCourseMaxAbsences('2');
+                    setCreateCourseParsedData(null);
+                    setCreateCourseFileError('');
                   }}
                   style={{ backgroundColor: '#f5f7fb', color: '#081c36', border: '1px solid #e1e4e8', borderRadius: '10px', padding: '10px 16px', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}
                 >
@@ -795,6 +1009,244 @@ function Courses() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Modal Import Danh Sách Sinh Viên Từ Excel / CSV */}
+      {showImportModal && importingCourse && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #e1e4e8', borderRadius: '20px', padding: '24px', width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+            
+            {/* Header Modal */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', borderBottom: '1px solid #f0f2f5', paddingBottom: '12px' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ backgroundColor: '#ecfdf5', color: '#059669', padding: '6px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <FileSpreadsheet size={20} />
+                  </div>
+                  <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#081c36', margin: 0 }}>
+                    Nhập Danh Sách Sinh Viên Vào Lớp
+                  </h3>
+                </div>
+                <p style={{ fontSize: '12px', color: '#7589a3', margin: '4px 0 0 0' }}>
+                  Lớp: <strong>{importingCourse.code}</strong> - {importingCourse.name}
+                </p>
+              </div>
+              <button 
+                onClick={handleCloseImportModal}
+                style={{ background: 'none', border: 'none', color: '#7589a3', cursor: 'pointer', padding: '4px' }}
+                title="Đóng modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Hộp hướng dẫn & Nút tải template */}
+            <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '12px 16px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ fontSize: '12px', color: '#166534', flex: '1 1 300px' }}>
+                💡 Hỗ trợ file <strong>.xlsx, .xls, .csv</strong>. Hệ thống tự động nhận diện cột MSSV, mã sinh viên, username hoặc cột dữ liệu đầu tiên.
+              </div>
+              <button
+                type="button"
+                onClick={downloadStudentExcelTemplate}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: '#059669',
+                  border: '1px solid #86efac',
+                  borderRadius: '8px',
+                  padding: '6px 12px',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Download size={14} /> Tải file mẫu (.xlsx)
+              </button>
+            </div>
+
+            {/* Khu vực chọn file */}
+            <div style={{ border: '2px dashed #cbd5e1', borderRadius: '14px', padding: '20px', textAlign: 'center', backgroundColor: '#f8fafc', marginBottom: '16px', transition: 'border-color 0.2s' }}>
+              <input
+                id="excel-file-input"
+                type="file"
+                accept=".xlsx, .xls, .csv"
+                onChange={handleImportFileChange}
+                style={{ display: 'none' }}
+              />
+              <label 
+                htmlFor="excel-file-input"
+                style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}
+              >
+                <div style={{ backgroundColor: '#e2e8f0', color: '#475569', padding: '10px', borderRadius: '50%' }}>
+                  <Upload size={22} />
+                </div>
+                <div>
+                  <span style={{ fontSize: '13px', fontWeight: '600', color: '#0068ff' }}>Bấm để chọn file Excel / CSV</span>
+                  <span style={{ fontSize: '12px', color: '#7589a3' }}> hoặc kéo thả file vào đây</span>
+                </div>
+                <span style={{ fontSize: '11px', color: '#94a3b8' }}>Chấp nhận .xlsx, .xls, .csv (Tối đa 10MB)</span>
+              </label>
+
+              {selectedImportFile && (
+                <div style={{ marginTop: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#e0f2fe', color: '#0369a1', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '500' }}>
+                  <FileSpreadsheet size={14} />
+                  <span>{selectedImportFile.name} ({(selectedImportFile.size / 1024).toFixed(1)} KB)</span>
+                </div>
+              )}
+            </div>
+
+            {/* Trạng thái đang phân tích file */}
+            {parsingExcel && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '16px', color: '#0068ff', fontSize: '13px' }}>
+                <Loader2 size={18} className="animate-spin" />
+                <span>Đang phân tích cấu trúc file và nhận diện danh sách sinh viên...</span>
+              </div>
+            )}
+
+            {/* Báo lỗi nếu có */}
+            {importExcelError && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', color: '#ef4444', fontSize: '12px', marginBottom: '14px' }}>
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{importExcelError}</span>
+              </div>
+            )}
+
+            {/* Bảng xem trước dữ liệu trích xuất (Preview) */}
+            {parsedStudentData && !importResult && (
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+                  <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px' }}>
+                    <div style={{ fontSize: '11px', color: '#7589a3' }}>Tổng MSSV nhận diện</div>
+                    <div style={{ fontSize: '18px', fontWeight: '700', color: '#059669', marginTop: '2px' }}>
+                      {parsedStudentData.total} <span style={{ fontSize: '12px', fontWeight: 'normal', color: '#7589a3' }}>sinh viên</span>
+                    </div>
+                  </div>
+                  <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px' }}>
+                    <div style={{ fontSize: '11px', color: '#7589a3' }}>Trùng lặp đã loại bỏ</div>
+                    <div style={{ fontSize: '18px', fontWeight: '700', color: '#d97706', marginTop: '2px' }}>
+                      {parsedStudentData.duplicatesCount} <span style={{ fontSize: '12px', fontWeight: 'normal', color: '#7589a3' }}>mã trùng</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: '12px', fontWeight: '600', color: '#081c36', marginBottom: '6px' }}>
+                  Danh sách xem trước ({Math.min(50, parsedStudentData.students.length)} / {parsedStudentData.total} sinh viên):
+                </div>
+                <div style={{ maxHeight: '180px', overflowY: 'auto', border: '1px solid #e1e4e8', borderRadius: '10px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+                    <thead style={{ position: 'sticky', top: 0, backgroundColor: '#f1f5f9', borderBottom: '1px solid #e2e8f0', zIndex: 1 }}>
+                      <tr>
+                        <th style={{ padding: '8px 12px', width: '40px', color: '#475569' }}>STT</th>
+                        <th style={{ padding: '8px 12px', width: '50px', color: '#475569' }}>Dòng</th>
+                        <th style={{ padding: '8px 12px', color: '#475569' }}>Mã Sinh Viên (MSSV)</th>
+                        <th style={{ padding: '8px 12px', color: '#475569' }}>Họ và Tên</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parsedStudentData.students.slice(0, 50).map((st, idx) => (
+                        <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '6px 12px', color: '#94a3b8' }}>{idx + 1}</td>
+                          <td style={{ padding: '6px 12px', color: '#94a3b8' }}>{st.rowNumber}</td>
+                          <td style={{ padding: '6px 12px', fontWeight: '600', color: '#0068ff' }}>{st.displayUsername || st.username}</td>
+                          <td style={{ padding: '6px 12px', color: '#334155' }}>{st.fullName || <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Không có</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {parsedStudentData.students.length > 50 && (
+                  <div style={{ textAlign: 'center', fontSize: '11px', color: '#7589a3', marginTop: '4px' }}>
+                    ... và {parsedStudentData.students.length - 50} sinh viên khác sẽ được thêm tự động vào lớp.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Báo cáo kết quả sau khi Import */}
+            {importResult && (
+              <div style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #86efac', borderRadius: '12px', padding: '14px', color: '#166534' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '700', fontSize: '14px', marginBottom: '8px' }}>
+                    <CheckCircle size={18} style={{ color: '#16a34a' }} />
+                    Quá trình Import hoàn tất!
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px', fontSize: '12px' }}>
+                    <div>✅ Thêm mới thành công: <strong>{importResult.added?.length || 0}</strong></div>
+                    <div>ℹ️ Đã có sẵn trong lớp: <strong>{importResult.already_enrolled?.length || 0}</strong></div>
+                    <div>⚠️ Không tìm thấy tài khoản: <strong>{importResult.not_found?.length || 0}</strong></div>
+                    {importResult.not_student?.length > 0 && (
+                      <div>🚫 Không phải sinh viên: <strong>{importResult.not_student.length}</strong></div>
+                    )}
+                  </div>
+                </div>
+
+                {importResult.not_found?.length > 0 && (
+                  <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 14px', fontSize: '12px', color: '#92400e' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', marginBottom: '4px' }}>
+                      <AlertTriangle size={15} style={{ color: '#d97706' }} />
+                      Các MSSV không tồn tại trong hệ thống ({importResult.not_found.length}):
+                    </div>
+                    <div style={{ maxHeight: '80px', overflowY: 'auto', backgroundColor: '#ffffff', padding: '6px 10px', borderRadius: '8px', border: '1px solid #fef3c7', fontSize: '11px', wordBreak: 'break-all' }}>
+                      {importResult.not_found.join(', ')}
+                    </div>
+                    <p style={{ margin: '6px 0 0 0', fontSize: '11px', color: '#b45309' }}>
+                      Gợi ý: Hãy vào mục "Quản lý Người Dùng" để tạo tài khoản hoặc import CSV tài khoản cho các sinh viên trên.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Footer Modal: Các nút thao tác */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #f0f2f5', paddingTop: '14px' }}>
+              <button
+                type="button"
+                onClick={handleCloseImportModal}
+                style={{ backgroundColor: '#f5f7fb', color: '#081c36', border: '1px solid #e1e4e8', borderRadius: '10px', padding: '10px 16px', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}
+              >
+                {importResult ? 'Đóng' : 'Hủy bỏ'}
+              </button>
+
+              {!importResult && (
+                <button
+                  type="button"
+                  onClick={handleExecuteImportStudents}
+                  disabled={!parsedStudentData || parsedStudentData.total === 0 || submittingImportStudents}
+                  style={{
+                    backgroundColor: '#059669',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '10px 20px',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: (!parsedStudentData || parsedStudentData.total === 0 || submittingImportStudents) ? 'not-allowed' : 'pointer',
+                    opacity: (!parsedStudentData || parsedStudentData.total === 0 || submittingImportStudents) ? 0.6 : 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  {submittingImportStudents ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      <span>Đang nạp sinh viên...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus size={16} />
+                      <span>Xác nhận nạp {parsedStudentData ? `${parsedStudentData.total} SV` : ''}</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
           </div>
         </div>
       )}

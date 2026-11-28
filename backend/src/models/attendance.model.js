@@ -76,7 +76,8 @@ const findBySession = async (sessionId) => {
 
 /**
  * Lấy danh sách 100% sĩ số lớp của phiên điểm danh,
- * bao gồm cả sinh viên vắng mặt (ABSENT), có phép (EXCUSED), có mặt, muộn và lỗi vị trí.
+ * bao gồm cả sinh viên vắng mặt (ABSENT), có phép (EXCUSED), có mặt, muộn và lỗi vị trí,
+ * kèm thông tin nhật ký chỉnh sửa thủ công mới nhất (nếu có).
  */
 const getFullSessionRoster = async (sessionId) => {
     const { rows } = await pool.query(`
@@ -95,11 +96,27 @@ const getFullSessionRoster = async (sessionId) => {
                 WHEN a.scanned_location IS NOT NULL THEN
                     ROUND(ST_DistanceSphere(s.location, a.scanned_location)::numeric, 0)::int
                 ELSE NULL
-            END AS distance_meters
+            END AS distance_meters,
+            COALESCE(audit_summary.override_count, 0)::int AS override_count,
+            audit_summary.last_override_reason,
+            audit_summary.last_override_at,
+            audit_summary.last_override_by_name
         FROM sessions s
         JOIN enrollments e ON e.course_id = s.course_id
         JOIN users u ON u.id = e.student_id
         LEFT JOIN attendance_records a ON a.session_id = s.id AND a.student_id = u.id
+        LEFT JOIN LATERAL (
+            SELECT
+                (SELECT COUNT(*) FROM attendance_audit_logs l2 WHERE l2.session_id = s.id AND l2.student_id = u.id) AS override_count,
+                l.reason AS last_override_reason,
+                l.created_at AS last_override_at,
+                COALESCE(NULLIF(TRIM(cb.full_name), ''), cb.username) AS last_override_by_name
+            FROM attendance_audit_logs l
+            JOIN users cb ON cb.id = l.changed_by
+            WHERE l.session_id = s.id AND l.student_id = u.id
+            ORDER BY l.created_at DESC, l.id DESC
+            LIMIT 1
+        ) audit_summary ON TRUE
         WHERE s.id = $1
         ORDER BY
             CASE COALESCE(a.status, 'ABSENT')
@@ -114,4 +131,103 @@ const getFullSessionRoster = async (sessionId) => {
     return rows;
 };
 
-module.exports = { checkSessionContext, upsertRecord, findBySession, getFullSessionRoster };
+/**
+ * Khóa bản ghi điểm danh của 1 SV trong phiên để đọc trạng thái cũ an toàn trước khi ghi đè.
+ */
+const findBySessionAndStudentForUpdate = async (sessionId, studentId, db = pool) => {
+    const { rows } = await db.query(
+        `SELECT id, session_id, student_id, status, scanned_location, scanned_ip, created_at
+         FROM attendance_records
+         WHERE session_id = $1 AND student_id = $2
+         FOR UPDATE`,
+        [sessionId, studentId]
+    );
+    return rows[0] || null;
+};
+
+/**
+ * Ghi đè trạng thái điểm danh thủ công.
+ * Giữ nguyên tọa độ GPS và IP gốc nếu SV đã từng quét QR trước đó (chỉ cập nhật status).
+ */
+const upsertManualRecord = async ({ sessionId, studentId, status }, db = pool) => {
+    const { rows } = await db.query(
+        `INSERT INTO attendance_records (session_id, student_id, status)
+         VALUES ($1, $2, $3::attendance_status)
+         ON CONFLICT (session_id, student_id)
+         DO UPDATE SET
+             status = EXCLUDED.status,
+             created_at = CASE
+                 WHEN attendance_records.scanned_location IS NULL THEN NOW()
+                 ELSE attendance_records.created_at
+             END
+         RETURNING *;`,
+        [sessionId, studentId, status]
+    );
+    return rows[0];
+};
+
+const AUDIT_LOG_BASE_SELECT = `
+    SELECT
+        l.id,
+        l.session_id,
+        s.session_number,
+        l.course_id,
+        l.student_id,
+        st.username AS student_username,
+        st.full_name AS student_full_name,
+        l.changed_by,
+        cb.username AS changed_by_username,
+        cb.full_name AS changed_by_full_name,
+        cb.role AS changed_by_role,
+        l.old_status,
+        l.new_status,
+        l.reason,
+        l.created_at
+    FROM attendance_audit_logs l
+    JOIN sessions s ON s.id = l.session_id
+    JOIN users st ON st.id = l.student_id
+    JOIN users cb ON cb.id = l.changed_by
+`;
+
+const createAuditLog = async ({ sessionId, studentId, courseId, changedBy, oldStatus, newStatus, reason }, db = pool) => {
+    const { rows } = await db.query(
+        `INSERT INTO attendance_audit_logs
+            (session_id, student_id, course_id, changed_by, old_status, new_status, reason)
+         VALUES ($1, $2, $3, $4, $5::attendance_status, $6::attendance_status, $7)
+         RETURNING *;`,
+        [sessionId, studentId, courseId, changedBy, oldStatus, newStatus, reason]
+    );
+    return rows[0];
+};
+
+const findAuditLogsBySession = async (sessionId) => {
+    const { rows } = await pool.query(
+        `${AUDIT_LOG_BASE_SELECT}
+         WHERE l.session_id = $1
+         ORDER BY l.created_at DESC, l.id DESC`,
+        [sessionId]
+    );
+    return rows;
+};
+
+const findAuditLogsByCourse = async (courseId) => {
+    const { rows } = await pool.query(
+        `${AUDIT_LOG_BASE_SELECT}
+         WHERE l.course_id = $1
+         ORDER BY l.created_at DESC, l.id DESC`,
+        [courseId]
+    );
+    return rows;
+};
+
+module.exports = {
+    checkSessionContext,
+    upsertRecord,
+    findBySession,
+    getFullSessionRoster,
+    findBySessionAndStudentForUpdate,
+    upsertManualRecord,
+    createAuditLog,
+    findAuditLogsBySession,
+    findAuditLogsByCourse,
+};

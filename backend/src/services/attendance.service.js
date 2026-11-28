@@ -1,9 +1,11 @@
 const attendanceModel = require('../models/attendance.model');
 const enrollmentModel = require('../models/enrollment.model');
+const sessionModel = require('../models/session.model');
 const userModel = require('../models/user.model');
+const courseService = require('./course.service');
 const qrService = require('./qr.service');
+const { withTransaction } = require('../utils/transaction');
 const AppError = require('../utils/AppError');
-const ROLES = require('../constants/roles');
 
 const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }) => {
     // 0. Kiểm tra tài khoản & Khóa thiết bị (Device Binding chống điểm danh hộ)
@@ -100,4 +102,68 @@ const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }
     };
 };
 
-module.exports = { checkin };
+/**
+ * Đảm bảo phiên học tồn tại và người dùng có quyền quản lý lớp học phần của phiên đó (ADMIN hoặc GV phụ trách).
+ */
+const assertManageableSession = async (currentUser, sessionId) => {
+    const session = await sessionModel.findById(sessionId);
+    if (!session) {
+        throw new AppError('Không tìm thấy phiên điểm danh', 404);
+    }
+    await courseService.getManageableCourse(currentUser, session.course_id);
+    return session;
+};
+
+/**
+ * Điểm danh thủ công / Sửa trạng thái điểm danh của sinh viên kèm ghi nhật ký (Audit Log).
+ * Dùng transaction để đảm bảo cập nhật bảng điểm danh và ghi log luôn đồng bộ nguyên tử.
+ */
+const manualOverride = async (currentUser, { sessionId, studentId, status, reason }) => {
+    const session = await assertManageableSession(currentUser, sessionId);
+
+    const isEnrolled = await enrollmentModel.isEnrolled(session.course_id, studentId);
+    if (!isEnrolled) {
+        throw new AppError('Sinh viên không thuộc danh sách đăng ký của lớp học này', 400);
+    }
+
+    return withTransaction(async (db) => {
+        const existing = await attendanceModel.findBySessionAndStudentForUpdate(sessionId, studentId, db);
+        const oldStatus = existing ? existing.status : 'ABSENT';
+
+        if (oldStatus === status) {
+            throw new AppError('Sinh viên hiện đã ở trạng thái này, không cần cập nhật', 400);
+        }
+
+        const record = await attendanceModel.upsertManualRecord(
+            { sessionId, studentId, status },
+            db
+        );
+
+        const auditLog = await attendanceModel.createAuditLog(
+            {
+                sessionId,
+                studentId,
+                courseId: session.course_id,
+                changedBy: currentUser.id,
+                oldStatus,
+                newStatus: status,
+                reason,
+            },
+            db
+        );
+
+        return { record, auditLog };
+    });
+};
+
+const getSessionAuditLogs = async (currentUser, sessionId) => {
+    await assertManageableSession(currentUser, sessionId);
+    return attendanceModel.findAuditLogsBySession(sessionId);
+};
+
+const getCourseAuditLogs = async (currentUser, courseId) => {
+    await courseService.getManageableCourse(currentUser, courseId);
+    return attendanceModel.findAuditLogsByCourse(courseId);
+};
+
+module.exports = { checkin, manualOverride, getSessionAuditLogs, getCourseAuditLogs };
