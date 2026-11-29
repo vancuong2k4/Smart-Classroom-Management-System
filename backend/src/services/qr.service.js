@@ -2,35 +2,68 @@ const crypto = require('crypto');
 const { redisClient } = require('../config/redis');
 const sessionConfig = require('../config/session');
 
-// TTL = thời gian đổi mã (10s) + thời gian ân hạn mạng chậm (5s) = 15s
-const TTL_SECONDS = Math.floor((sessionConfig.qrRotateIntervalMs + sessionConfig.qrTokenGraceMs) / 1000);
+const TTL_MS = sessionConfig.qrRotateIntervalMs;
 
-/**
- * Sinh mã token ngẫu nhiên và lưu vào Redis.
- * Key: `qr:<token>`, Value: `sessionId`
- */
+const CREATE_QR_SCRIPT = `
+    local current = redis.call('GET', KEYS[1])
+    local ttl = redis.call('PTTL', KEYS[1])
+
+    if current and ttl > 0 then
+        return {current, ttl}
+    end
+
+    redis.call('PSETEX', KEYS[1], ARGV[2], ARGV[1])
+    redis.call('PSETEX', KEYS[2], ARGV[2], ARGV[3])
+
+    return {ARGV[1], tonumber(ARGV[2])}
+`;
+
+const VERIFY_QR_SCRIPT = `
+    local sessionId = redis.call('GET', KEYS[1])
+    if not sessionId then return false end
+
+    local current = redis.call(
+        'GET', 'qr:b22:session:' .. sessionId
+    )
+
+    if current ~= ARGV[1] then return false end
+    return sessionId
+`;
+
 const generateToken = async (sessionId) => {
-    const token = crypto.randomBytes(16).toString('hex');
-    
-    await redisClient.set(`qr:${token}`, sessionId.toString(), {
-        EX: TTL_SECONDS
+    const id = String(sessionId);
+    const candidate = crypto.randomBytes(16).toString('hex');
+
+    const result = await redisClient.eval(CREATE_QR_SCRIPT, {
+        keys: [
+            `qr:b22:session:${id}`,
+            `qr:b22:token:${candidate}`
+        ],
+        arguments: [
+            candidate,
+            String(TTL_MS),
+            id
+        ]
     });
 
     return {
-        token,
-        // Frontend dùng expiresInMs để biết bao lâu nữa server sẽ đẩy token mới (hiển thị vòng đếm ngược)
-        expiresInMs: sessionConfig.qrRotateIntervalMs 
+        token: result[0],
+        expiresInMs: Number(result[1])
     };
 };
 
-/**
- * Xác thực token quét được từ sinh viên.
- * Trả về sessionId nếu hợp lệ, null nếu không có/đã hết hạn.
- */
 const verifyToken = async (token) => {
-    if (!token) return null;
-    const sessionId = await redisClient.get(`qr:${token}`);
-    return sessionId ? parseInt(sessionId, 10) : null;
+    if (typeof token !== 'string' ||
+        !/^[a-f0-9]{32}$/.test(token)) {
+        return null;
+    }
+
+    const sessionId = await redisClient.eval(VERIFY_QR_SCRIPT, {
+        keys: [`qr:b22:token:${token}`],
+        arguments: [token]
+    });
+
+    return sessionId ? Number(sessionId) : null;
 };
 
 module.exports = { generateToken, verifyToken };

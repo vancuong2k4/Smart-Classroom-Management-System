@@ -1,3 +1,4 @@
+const AppError = require('../utils/AppError');
 const sessionService = require('../services/session.service');
 const { sendSuccess } = require('../utils/response');
 
@@ -47,7 +48,13 @@ const close = async (req, res) => {
 const qrService = require('../services/qr.service');
 const devGetQr = async (req, res) => {
     // API ẩn chỉ dùng để test Postman (Giả lập việc Socket.io phát mã)
-    const tokenData = await qrService.generateToken(Number(req.params.sessionId));
+    const session = await sessionService.getSession(
+        req.user, Number(req.params.sessionId)
+    );
+    if (session.status !== 'ACTIVE') {
+        throw new AppError('Session is no longer active', 403);
+    }
+    const tokenData = await qrService.generateToken(session.id);
     return sendSuccess(res, {
         message: 'Dev QR Token generated',
         data: tokenData
