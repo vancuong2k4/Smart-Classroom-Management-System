@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { BookOpen, QrCode, BarChart3, LogOut, GraduationCap, ShieldCheck, Users, ClipboardList } from 'lucide-react';
+import { BookOpen, QrCode, BarChart3, LogOut, GraduationCap, ShieldCheck, Users, ClipboardList, Building2, ShieldAlert } from 'lucide-react';
 
 function Layout({ onLogout }) {
   const navigate = useNavigate();
@@ -83,7 +83,7 @@ function Layout({ onLogout }) {
           {/* Danh Sách Menu Điều Hướng (Navigation) */}
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', color: '#a3c7ff', letterSpacing: '0.5px', padding: '0 12px 6px 12px' }}>
-              Chức năng chính
+              Hoạt động giảng dạy
             </span>
 
             {/* Menu "Quản lý khóa học" */}
@@ -110,33 +110,6 @@ function Layout({ onLogout }) {
                 <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Danh sách lớp và môn học</span>
               </div>
             </NavLink>
-
-            {/* Menu "Quản lý người dùng": Chỉ hiển thị cho Admin */}
-            {isAdmin && (
-              <NavLink
-                to="/users"
-                style={({ isActive }) => ({
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  color: '#ffffff',
-                  textDecoration: 'none',
-                  backgroundColor: isActive ? '#0040a8' : 'transparent',
-                  boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.15)' : 'none',
-                  transition: 'all 0.2s ease'
-                })}
-              >
-                <Users size={20} />
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span>Quản lý người dùng</span>
-                  <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Tài khoản, thiết bị & phân quyền</span>
-                </div>
-              </NavLink>
-            )}
 
             {/* Menu "Máy chiếu QR": Chỉ hiển thị cho Giảng viên, ẩn khi là Admin */}
             {!isAdmin && (
@@ -188,6 +161,87 @@ function Layout({ onLogout }) {
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <span>Đơn xin nghỉ phép</span>
                   <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Xét duyệt vắng có phép</span>
+                </div>
+              </NavLink>
+            )}
+
+            <span style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', color: '#a3c7ff', letterSpacing: '0.5px', padding: '14px 12px 6px 12px' }}>
+              Hạ tầng & Quản trị
+            </span>
+
+            {/* Menu "Phòng học & Wi-Fi" */}
+            <NavLink
+              to="/classrooms"
+              style={({ isActive }) => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                fontSize: '14px',
+                fontWeight: '600',
+                color: '#ffffff',
+                textDecoration: 'none',
+                backgroundColor: isActive ? '#0040a8' : 'transparent',
+                boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.15)' : 'none',
+                transition: 'all 0.2s ease'
+              })}
+            >
+              <Building2 size={20} />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span>Phòng học & Wi-Fi</span>
+                <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Giảng đường, GPS & dải IP</span>
+              </div>
+            </NavLink>
+
+            {/* Menu "Giám sát & Bảo mật" */}
+            <NavLink
+              to="/security"
+              style={({ isActive }) => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                fontSize: '14px',
+                fontWeight: '600',
+                color: '#ffffff',
+                textDecoration: 'none',
+                backgroundColor: isActive ? '#0040a8' : 'transparent',
+                boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.15)' : 'none',
+                transition: 'all 0.2s ease'
+              })}
+            >
+              <ShieldAlert size={20} />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span>Giám sát & Bảo mật</span>
+                <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Chống gian lận & Audit Log</span>
+              </div>
+            </NavLink>
+
+            {/* Menu "Quản lý người dùng": Chỉ hiển thị cho Admin */}
+            {isAdmin && (
+              <NavLink
+                to="/users"
+                style={({ isActive }) => ({
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  color: '#ffffff',
+                  textDecoration: 'none',
+                  backgroundColor: isActive ? '#0040a8' : 'transparent',
+                  boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.15)' : 'none',
+                  transition: 'all 0.2s ease'
+                })}
+              >
+                <Users size={20} />
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span>Quản lý người dùng</span>
+                  <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Tài khoản, thiết bị & phân quyền</span>
                 </div>
               </NavLink>
             )}

@@ -82,7 +82,14 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
   - **Import hàng loạt từ file Excel/CSV:** Nhận diện header linh hoạt cả tiếng Việt lẫn tiếng Anh, tự động đặt mật khẩu mặc định `123456`, bỏ qua dòng lỗi mà không ngắt chuỗi import.
   - **Quản trị bảo mật:** Đặt lại mật khẩu (Reset password), Khóa/Mở khóa tài khoản, Gỡ liên kết thiết bị (Device Unbinding).
 - **Quản lý khóa học (Courses):**
-  - Tạo, cập nhật, xóa môn học; Phân công giảng viên phụ trách.
+  - Tạo, cập nhật, xóa môn học; Phân công giảng viên phụ trách và gán **Phòng học mặc định**.
+- **Quản lý Phòng học & Hạ tầng Mạng (Classrooms & Wi-Fi CIDR):**
+  - Quản lý danh mục giảng đường, tòa nhà, tầng, sức chứa và trạng thái hoạt động.
+  - Cấu hình **tên Wi-Fi (SSID)**, **dải IP chuẩn PostgreSQL CIDR** (hỗ trợ gợi ý nhanh subnet `/24` theo mạng hiện tại) và **tọa độ GPS bục giảng (PostGIS)** (lấy 1 chạm từ trình duyệt kèm liên kết Google Maps).
+  - Tích hợp công cụ chẩn đoán mạng trực tiếp (**My Network Diagnostic**) và mô phỏng khớp CIDR (**PostgreSQL CIDR Simulator** `<<=`).
+- **Trung Tâm Giám Sát & Nhật Ký Bảo Mật (Fraud Detection & Security Audit):**
+  - Ghi nhận tự động mọi hành vi gian lận bị chặn (`DEVICE_MISMATCH`, `INVALID_IP`, `OUT_OF_GPS_RANGE`, `EXPIRED_QR`, `LOCKED_ACCOUNT_ATTEMPT`) và thao tác quản trị bảo mật (`DEVICE_UNBIND`, `ACCOUNT_LOCK_TOGGLE`).
+  - Thống kê KPI bảo mật, biểu đồ xu hướng theo ngày, danh sách sinh viên cần lưu ý kèm nút Khóa/Mở khóa nhanh, và nhật ký kiểm toán chỉnh sửa điểm danh thủ công toàn hệ thống.
 
 ### 2. Giảng Viên (Lecturer) — *Web Portal*
 - **Quản lý lớp học phần:**
@@ -91,7 +98,7 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
   - **Import danh sách sinh viên tự động từ file Excel/CSV:** Nhận diện linh hoạt cột MSSV (tiêu đề `mssv`, `ma_sv`, `student_id`, `username`...), tự động lọc trùng lặp, xem trước (Preview) danh sách trước khi nạp; báo cáo chi tiết sinh viên thêm mới, sinh viên đã có sẵn, cảnh báo sinh viên chưa có tài khoản; hỗ trợ tải file mẫu `.xlsx` và đính kèm danh sách ngay khi tạo môn học mới.
 - **Mở phiên điểm danh thông minh theo Buổi học thực tế (Session Numbering):**
   - Giảng viên chủ động chọn cụ thể Buổi học cần mở (Buổi 1, Buổi 2... / Tổng số buổi) với huy hiệu nhận biết buổi đã học (`✓ Đã học`), đang mở (`🔥 Đang mở`) hoặc chưa học, kèm cảnh báo khi mở lại buổi cũ.
-  - Trình duyệt tự động lấy tọa độ GPS hiện tại của giảng viên qua HTML5 Geolocation (không cần nhập kinh/vĩ độ thủ công).
+  - **Kế thừa cấu hình Phòng học & Hạ tầng Wi-Fi:** Tự động áp dụng phòng học mặc định của môn học (hoặc chọn phòng học khác) để khóa phiên theo dải IP Wi-Fi (CIDR), bán kính quét chuẩn và tùy chọn dùng tọa độ GPS cố định của phòng học hoặc GPS trình duyệt.
   - Giảng viên chọn bán kính quét (ví dụ 50m) và thời gian tính đi muộn (Late).
   - Tự động duy trì và khôi phục phiên đang mở khi chuyển tab hoặc tải lại trang máy chiếu.
 - **Màn hình Máy chiếu QR Realtime (Projector View):**
@@ -357,6 +364,19 @@ Tất cả các API trả về theo chuẩn JSON thống nhất:
 - `GET /api/reports/courses/:courseId/export` — Xuất file CSV báo cáo điểm danh kèm cột trạng thái Cấm thi.
 - `GET /api/reports/me` — Sinh viên tự xem lịch sử điểm danh của bản thân.
 
+### 7. Phòng Học & Hạ Tầng Mạng (Classrooms & Network)
+- `GET    /api/classrooms` — Danh sách phòng học (hỗ trợ lọc `building`, `is_active`, `search`).
+- `GET    /api/classrooms/my-network` — Kiểm tra IP hiện tại của thiết bị, gợi ý subnet `/24` và các phòng học khớp mạng.
+- `POST   /api/classrooms/test-ip` — Mô phỏng kiểm tra khớp IP với dải CIDR trực tiếp trên PostgreSQL.
+- `POST   /api/classrooms` — Admin tạo phòng học kèm tọa độ PostGIS & dải Wi-Fi CIDR.
+- `PATCH  /api/classrooms/:id` — Admin cập nhật cấu hình mạng, GPS, trạng thái phòng học.
+- `DELETE /api/classrooms/:id` — Admin xóa phòng học.
+
+### 8. Giám Sát & Nhật Ký Bảo Mật (Security & Audit Center)
+- `GET /api/security/overview` — Thống kê tổng quan chống gian lận, xu hướng theo ngày và danh sách sinh viên cảnh báo nhiều lần.
+- `GET /api/security/logs` — Nhật ký các lượt chặn gian lận & thao tác bảo mật (lọc theo loại sự kiện, mức độ, môn học, từ khóa).
+- `GET /api/security/audit-logs` — Nhật ký chỉnh sửa điểm danh thủ công tổng hợp trên toàn hệ thống / lớp giảng dạy.
+
 ---
 
 ## 👥 Đội Ngũ Phát Triển (Team)
@@ -373,7 +393,7 @@ Dự án được xây dựng và duy trì bởi nhóm 3 thành viên:
 
 ## 📑 Tài Liệu Tham Khảo Thêm
 - Chi tiết quy tắc nghiệp vụ & coding conventions: xem [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md).
-- Nhật ký quá trình thực hiện từng Task (từ T001 đến T023): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
+- Nhật ký quá trình thực hiện từng Task (từ T001 đến T026): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
 
 ---
 

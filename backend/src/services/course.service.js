@@ -9,6 +9,7 @@
 const courseModel = require('../models/course.model');
 const enrollmentModel = require('../models/enrollment.model');
 const userModel = require('../models/user.model');
+const classroomModel = require('../models/classroom.model');
 const AppError = require('../utils/AppError');
 const PG_ERROR = require('../utils/pgErrors');
 const ROLES = require('../constants/roles');
@@ -51,7 +52,7 @@ const getManageableCourse = async (user, courseId) => {
     throw new AppError('You do not have permission to manage this course', 403);
 };
 
-const createCourse = async (user, { code, name, lecturerId, totalSessions, maxAbsences }) => {
+const createCourse = async (user, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
     let assignedLecturerId = lecturerId ?? null;
 
     if (user.role === ROLES.LECTURER) {
@@ -64,12 +65,20 @@ const createCourse = async (user, { code, name, lecturerId, totalSessions, maxAb
         await assertIsLecturer(assignedLecturerId);
     }
 
+    if (defaultClassroomId != null) {
+        const room = await classroomModel.findById(defaultClassroomId);
+        if (!room) {
+            throw new AppError('Phòng học mặc định không tồn tại trên hệ thống', 400);
+        }
+    }
+
     let courseId;
     try {
         courseId = await courseModel.create({
             code,
             name,
             lecturerId: assignedLecturerId,
+            defaultClassroomId: defaultClassroomId ?? null,
             totalSessions: totalSessions !== undefined ? totalSessions : 10,
             maxAbsences: maxAbsences !== undefined ? maxAbsences : 2,
         });
@@ -109,7 +118,7 @@ const getCourse = async (user, courseId) => {
     return course;
 };
 
-const updateCourse = async (user, courseId, { code, name, lecturerId, totalSessions, maxAbsences }) => {
+const updateCourse = async (user, courseId, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
     await getManageableCourse(user, courseId);
 
     if (lecturerId !== undefined) {
@@ -122,8 +131,15 @@ const updateCourse = async (user, courseId, { code, name, lecturerId, totalSessi
         }
     }
 
+    if (defaultClassroomId != null) {
+        const room = await classroomModel.findById(defaultClassroomId);
+        if (!room) {
+            throw new AppError('Phòng học mặc định không tồn tại trên hệ thống', 400);
+        }
+    }
+
     try {
-        await courseModel.update(courseId, { code, name, lecturerId, totalSessions, maxAbsences });
+        await courseModel.update(courseId, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences });
     } catch (err) {
         handleDuplicateCode(err);
     }

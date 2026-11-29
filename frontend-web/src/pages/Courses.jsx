@@ -17,7 +17,8 @@ import {
   Download,
   Upload,
   CheckCircle,
-  AlertTriangle
+  AlertTriangle,
+  Building2
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { parseStudentExcel, downloadStudentExcelTemplate } from '../utils/studentExcelParser';
@@ -47,6 +48,7 @@ function Courses() {
   const [newCourseName, setNewCourseName] = useState('');
   const [newCourseCode, setNewCourseCode] = useState('');
   const [newCourseLecturerId, setNewCourseLecturerId] = useState('');
+  const [newCourseClassroomId, setNewCourseClassroomId] = useState('');
   const [newCourseTotalSessions, setNewCourseTotalSessions] = useState('10');
   const [newCourseMaxAbsences, setNewCourseMaxAbsences] = useState('2');
   const [submittingCourse, setSubmittingCourse] = useState(false);
@@ -87,6 +89,33 @@ function Courses() {
 
   // 3. Lấy danh sách giảng viên (Nếu là Admin): GET /api/users?role=LECTURER
   const [lecturers, setLecturers] = useState([]);
+  // Danh sách phòng học hoạt động để gán mặc định cho môn học
+  const [classrooms, setClassrooms] = useState([]);
+
+  const fetchClassrooms = useCallback(async () => {
+    try {
+      const res = await axiosClient.get('/classrooms?is_active=true');
+      const list = res.data?.classrooms || res.classrooms || [];
+      setClassrooms(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.warn('Lỗi khi tải danh sách phòng học:', err);
+      setClassrooms([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const initClassrooms = async () => {
+      await Promise.resolve();
+      if (isMounted) {
+        await fetchClassrooms();
+      }
+    };
+    initClassrooms();
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchClassrooms]);
 
   const fetchLecturers = useCallback(async () => {
     if (!isAdmin) return;
@@ -226,6 +255,10 @@ function Courses() {
       payload.lecturer_id = lecturerId;
     }
 
+    if (newCourseClassroomId) {
+      payload.default_classroom_id = Number(newCourseClassroomId);
+    }
+
     try {
       const response = await axiosClient.post('/courses', payload);
       const createdCourse = response.data?.course || response?.course || response.data || response;
@@ -249,6 +282,7 @@ function Courses() {
       setNewCourseName('');
       setNewCourseCode('');
       setNewCourseLecturerId('');
+      setNewCourseClassroomId('');
       setNewCourseTotalSessions('10');
       setNewCourseMaxAbsences('2');
       setCreateCourseParsedData(null);
@@ -599,9 +633,17 @@ function Courses() {
                     )}
                   </div>
 
-                  {/* Tóm tắt quy chế buổi học & vắng tối đa */}
-                  <div style={{ fontSize: '11px', color: '#7589a3', marginTop: '6px', paddingLeft: '2px' }}>
-                    Kế hoạch: {course.total_sessions || course.totalSessions || 10} buổi • Vắng tối đa: {course.max_absences ?? course.maxAbsences ?? 2} buổi
+                  {/* Tóm tắt quy chế buổi học, vắng tối đa & phòng học mặc định */}
+                  <div style={{ fontSize: '11px', color: '#7589a3', marginTop: '6px', paddingLeft: '2px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span>
+                      Kế hoạch: {course.total_sessions || course.totalSessions || 10} buổi • Vắng tối đa: {course.max_absences ?? course.maxAbsences ?? 2} buổi
+                    </span>
+                    {course.classroom_code && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#059669', fontWeight: '600' }}>
+                        <Building2 size={12} />
+                        Phòng mặc định: {course.classroom_code} ({course.classroom_ip_range || '0.0.0.0/0'})
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -880,6 +922,25 @@ function Courses() {
                   </select>
                 </div>
               )}
+
+              {/* Dropdown Phòng học mặc định (Gắn sẵn Wi-Fi CIDR & GPS) */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#081c36', marginBottom: '4px' }}>
+                  Phòng học mặc định (Tùy chọn)
+                </label>
+                <select
+                  value={newCourseClassroomId}
+                  onChange={(e) => setNewCourseClassroomId(e.target.value)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e1e4e8', backgroundColor: '#f5f7fb', fontSize: '13px', outline: 'none' }}
+                >
+                  <option value="">-- Chọn khi mở điểm danh --</option>
+                  {classrooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.code} - {room.name} ({room.ip_range})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {/* Tùy chọn nạp danh sách sinh viên ban đầu bằng file Excel/CSV */}
               <div style={{ backgroundColor: '#f8fafc', padding: '12px', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>

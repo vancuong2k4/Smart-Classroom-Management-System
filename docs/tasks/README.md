@@ -30,6 +30,8 @@ Mỗi Task sau khi hoàn thành sẽ có 1 file `README_TXXX.md` trong thư mụ
 | T022 | Quản Lý Buổi Học (Session Numbering), Sổ Điểm Danh Chi Tiết & Đồng Bộ Nghỉ Phép | Fullstack | ✅ Hoàn thành | [README_T022.md](./README_T022.md) |
 | T023 | Điểm Danh Thủ Công Có Nhật Ký (Manual Attendance Override & Audit Log) | Fullstack | ✅ Hoàn thành | [README_T023.md](./README_T023.md) |
 | T024 | Import Danh Sách Sinh Viên Tự Động Bằng File Excel / CSV | Frontend Web | ✅ Hoàn thành | [README_T024.md](./README_T024.md) |
+| T025 | Quản Lý Phòng Học & Hạ Tầng Mạng (Classrooms & Wi-Fi IP) | Fullstack | ✅ Hoàn thành | [README_T025.md](./README_T025.md) |
+| T026 | Trung Tâm Giám Sát & Nhật Ký Bảo Mật (Fraud Detection & Security Audit) | Fullstack | ✅ Hoàn thành | [README_T026.md](./README_T026.md) |
 
 ## Cấu trúc chuẩn của một file README_TXXX.md
 1. **Bảng thông tin** — Task ID, Stream, Epic, Người phụ trách, Trạng thái, Definition of Done

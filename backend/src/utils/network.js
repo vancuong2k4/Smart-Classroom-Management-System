@@ -28,4 +28,43 @@ const normalizeCidr = (value) => {
     return `${address}/${Number(prefix)}`;
 };
 
-module.exports = { normalizeCidr };
+/**
+ * Trích xuất địa chỉ IP thực của client từ HTTP Request.
+ * Chuẩn hóa IPv4-mapped IPv6 (::ffff:192.168.1.1 -> 192.168.1.1) và ::1 -> 127.0.0.1.
+ * @param {import('express').Request} req
+ * @returns {string|null}
+ */
+const extractClientIp = (req) => {
+    if (!req) return null;
+
+    let rawIp = null;
+    const forwarded = req.headers?.['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) {
+        rawIp = forwarded.split(',')[0].trim();
+    } else {
+        rawIp = req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || null;
+    }
+
+    if (!rawIp || typeof rawIp !== 'string') return null;
+
+    let cleanIp = rawIp.trim();
+    if (cleanIp.startsWith('::ffff:')) {
+        cleanIp = cleanIp.substring(7);
+    }
+    if (cleanIp === '::1') {
+        cleanIp = '127.0.0.1';
+    }
+
+    return net.isIP(cleanIp) ? cleanIp : null;
+};
+
+/**
+ * Gợi ý subnet /24 từ một địa chỉ IPv4 (vd: 192.168.10.25 -> 192.168.10.0/24).
+ */
+const suggestSubnet24 = (ip) => {
+    if (!ip || !net.isIPv4(ip)) return null;
+    const parts = ip.split('.');
+    return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+};
+
+module.exports = { normalizeCidr, extractClientIp, suggestSubnet24 };

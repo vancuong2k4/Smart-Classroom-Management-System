@@ -14,12 +14,22 @@ const BASE_SELECT = `
            c.lecturer_id,
            u.username AS lecturer_username,
            u.full_name AS lecturer_full_name,
+           c.default_classroom_id,
+           cl.code AS classroom_code,
+           cl.name AS classroom_name,
+           cl.building AS classroom_building,
+           cl.wifi_name AS classroom_wifi_name,
+           cl.ip_range::text AS classroom_ip_range,
+           ST_Y(cl.location) AS classroom_latitude,
+           ST_X(cl.location) AS classroom_longitude,
+           cl.default_radius_meters AS classroom_radius_meters,
            (SELECT COUNT(*)::int FROM enrollments e WHERE e.course_id = c.id) AS student_count,
            c.total_sessions,
            c.max_absences,
            c.created_at
     FROM courses c
     LEFT JOIN users u ON u.id = c.lecturer_id
+    LEFT JOIN classrooms cl ON cl.id = c.default_classroom_id
 `;
 
 /**
@@ -31,6 +41,8 @@ const UPDATABLE_COLUMNS = {
     name: 'name',
     lecturerId: 'lecturer_id',
     lecturer_id: 'lecturer_id',
+    defaultClassroomId: 'default_classroom_id',
+    default_classroom_id: 'default_classroom_id',
     totalSessions: 'total_sessions',
     total_sessions: 'total_sessions',
     maxAbsences: 'max_absences',
@@ -68,12 +80,12 @@ const findByStudent = async (studentId) => {
 /**
  * @returns {Promise<number>} id của lớp vừa tạo
  */
-const create = async ({ code, name, lecturerId, totalSessions = 10, maxAbsences = 2 }) => {
+const create = async ({ code, name, lecturerId, defaultClassroomId = null, totalSessions = 10, maxAbsences = 2 }) => {
     const { rows } = await pool.query(
-        `INSERT INTO courses (code, name, lecturer_id, total_sessions, max_absences)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO courses (code, name, lecturer_id, default_classroom_id, total_sessions, max_absences)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id`,
-        [code, name, lecturerId, totalSessions, maxAbsences]
+        [code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences]
     );
     return rows[0].id;
 };

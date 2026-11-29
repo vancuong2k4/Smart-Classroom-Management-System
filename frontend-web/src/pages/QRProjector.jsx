@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { QrCode, Play, Square, RefreshCw, Clock, ShieldCheck, Users, CheckCircle, AlertCircle, Loader2, MapPin } from 'lucide-react';
+import { QrCode, Play, Square, RefreshCw, Clock, ShieldCheck, Users, CheckCircle, AlertCircle, Loader2, MapPin, Building2, Wifi } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io } from 'socket.io-client';
 import axiosClient from '../api/axiosClient';
@@ -26,6 +26,11 @@ function QRProjector() {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [radiusMeters, setRadiusMeters] = useState('50');
+
+  // Phòng học & Hạ tầng Mạng Wi-Fi (CIDR)
+  const [classrooms, setClassrooms] = useState([]);
+  const [selectedClassroomId, setSelectedClassroomId] = useState('');
+  const [useClassroomGps, setUseClassroomGps] = useState(false);
 
   const socketRef = useRef(null);
 
@@ -85,25 +90,39 @@ function QRProjector() {
     };
   }, [fetchBrowserLocation]);
 
-  // 1. Tải danh sách lớp học thật của giảng viên từ Database khi mở trang
+  // 1. Tải danh sách lớp học & danh sách phòng học khi mở trang
   useEffect(() => {
     let isMounted = true;
-    const fetchCourses = async () => {
+    const fetchInitialData = async () => {
       try {
-        const response = await axiosClient.get('/courses');
-        const courseList = response.data?.courses || response?.courses || response.data || (Array.isArray(response) ? response : []);
+        const [coursesRes, classroomsRes] = await Promise.all([
+          axiosClient.get('/courses'),
+          axiosClient.get('/classrooms?is_active=true').catch(() => ({ data: { classrooms: [] } })),
+        ]);
+        const courseList = coursesRes.data?.courses || coursesRes?.courses || coursesRes.data || (Array.isArray(coursesRes) ? coursesRes : []);
+        const roomList = classroomsRes.data?.classrooms || classroomsRes?.classrooms || [];
+
         if (isMounted) {
-          const valid = Array.isArray(courseList) ? courseList : [];
-          setCourses(valid);
-          if (valid.length > 0) {
-            setSelectedClass(valid[0].id.toString());
+          const validCourses = Array.isArray(courseList) ? courseList : [];
+          const validRooms = Array.isArray(roomList) ? roomList : [];
+          setCourses(validCourses);
+          setClassrooms(validRooms);
+          if (validCourses.length > 0) {
+            setSelectedClass(validCourses[0].id.toString());
+            if (validCourses[0].default_classroom_id) {
+              setSelectedClassroomId(validCourses[0].default_classroom_id.toString());
+              const matchedRoom = validRooms.find((r) => r.id === validCourses[0].default_classroom_id);
+              if (matchedRoom?.default_radius_meters) {
+                setRadiusMeters(String(matchedRoom.default_radius_meters));
+              }
+            }
           }
         }
       } catch (err) {
         console.error('Không thể tải danh sách khóa học:', err);
       }
     };
-    fetchCourses();
+    fetchInitialData();
     return () => {
       isMounted = false;
     };
@@ -368,9 +387,12 @@ function QRProjector() {
     setScannedStudents([]);
 
     try {
-      // 1. Xác định tọa độ GPS hiện tại của giảng viên
-      let currentLat = coords?.latitude;
-      let currentLng = coords?.longitude;
+      const selectedRoom = classrooms.find((r) => r.id.toString() === selectedClassroomId);
+      const roomHasGps = selectedRoom && selectedRoom.latitude !== null && selectedRoom.longitude !== null;
+
+      // 1. Xác định tọa độ GPS (ưu tiên GPS cố định của phòng nếu được chọn, hoặc lấy từ trình duyệt)
+      let currentLat = useClassroomGps && roomHasGps ? Number(selectedRoom.latitude) : coords?.latitude;
+      let currentLng = useClassroomGps && roomHasGps ? Number(selectedRoom.longitude) : coords?.longitude;
 
       if (currentLat === undefined || currentLng === undefined || currentLat === null || currentLng === null) {
         setErrorMessage('Đang tự động xác định vị trí GPS từ trình duyệt...');
@@ -395,14 +417,20 @@ function QRProjector() {
           });
           setLocationError('');
         } catch (geoErr) {
-          const errMsg =
-            geoErr.code === 1
-              ? 'Trình duyệt bị từ chối quyền truy cập Vị trí. Vui lòng cho phép quyền Vị trí (Location) trong cài đặt trình duyệt để mở phiên điểm danh!'
-              : 'Không thể xác định vị trí GPS hiện tại. Vui lòng bật định vị trên máy và bấm "Cập nhật lại GPS".';
-          setErrorMessage(errMsg);
-          setLocationError(errMsg);
-          setLoading(false);
-          return;
+          if (roomHasGps) {
+            currentLat = Number(selectedRoom.latitude);
+            currentLng = Number(selectedRoom.longitude);
+            setLocationError('');
+          } else {
+            const errMsg =
+              geoErr.code === 1
+                ? 'Trình duyệt bị từ chối quyền truy cập Vị trí. Vui lòng cho phép quyền Vị trí (Location) hoặc chọn phòng học đã ghim tọa độ GPS!'
+                : 'Không thể xác định vị trí GPS hiện tại. Vui lòng bật định vị trên máy hoặc chọn phòng học đã ghim GPS.';
+            setErrorMessage(errMsg);
+            setLocationError(errMsg);
+            setLoading(false);
+            return;
+          }
         }
       }
 
@@ -414,6 +442,8 @@ function QRProjector() {
         radius_meters: Number(radiusMeters) || 50,
         session_number: selectedSessionNumber,
         sessionNumber: selectedSessionNumber,
+        classroom_id: selectedRoom ? selectedRoom.id : undefined,
+        ip_range: selectedRoom ? selectedRoom.ip_range : undefined,
       };
 
       // 2. Gọi API POST /courses/${courseId}/sessions kèm session_number và durationMinutes
@@ -557,7 +587,21 @@ function QRProjector() {
               <select
                 disabled={isSessionActive}
                 value={selectedClass}
-                onChange={(e) => setSelectedClass(e.target.value)}
+                onChange={(e) => {
+                  const newCourseId = e.target.value;
+                  setSelectedClass(newCourseId);
+                  const matchedCourse = courses.find((c) => c.id.toString() === newCourseId);
+                  if (matchedCourse?.default_classroom_id) {
+                    setSelectedClassroomId(matchedCourse.default_classroom_id.toString());
+                    const matchedRoom = classrooms.find((r) => r.id === matchedCourse.default_classroom_id);
+                    if (matchedRoom?.default_radius_meters) {
+                      setRadiusMeters(String(matchedRoom.default_radius_meters));
+                    }
+                  } else {
+                    setSelectedClassroomId('');
+                    setUseClassroomGps(false);
+                  }
+                }}
                 style={{ width: '100%', padding: '10px 14px', borderRadius: '12px', border: '1px solid #e1e4e8', backgroundColor: '#f5f7fb', fontSize: '14px', outline: 'none' }}
               >
                 {courses.length > 0 ? (
@@ -615,6 +659,64 @@ function QRProjector() {
                   <span>Buổi {selectedSessionNumber} đã được điểm danh vào ngày {completedDate}. Mở lại phiên sẽ dùng cho sinh viên quét bổ sung.</span>
                 </div>
               )}
+            </div>
+
+            {/* Chọn Phòng học & Hạ tầng Wi-Fi */}
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '500', color: '#081c36', marginBottom: '6px' }}>
+                <Building2 size={15} color="#0068ff" /> Phòng học & Dải Wi-Fi áp dụng
+              </label>
+              <select
+                disabled={isSessionActive}
+                value={selectedClassroomId}
+                onChange={(e) => {
+                  const roomId = e.target.value;
+                  setSelectedClassroomId(roomId);
+                  const room = classrooms.find((r) => r.id.toString() === roomId);
+                  if (room?.default_radius_meters) {
+                    setRadiusMeters(String(room.default_radius_meters));
+                  }
+                  if (!room || room.latitude === null || room.longitude === null) {
+                    setUseClassroomGps(false);
+                  }
+                }}
+                style={{ width: '100%', padding: '10px 14px', borderRadius: '12px', border: '1px solid #e1e4e8', backgroundColor: '#f5f7fb', fontSize: '13px', outline: 'none' }}
+              >
+                <option value="">-- Không gắn phòng (Mạng mở 0.0.0.0/0) --</option>
+                {classrooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {room.code} - {room.name} ({room.ip_range})
+                  </option>
+                ))}
+              </select>
+
+              {(() => {
+                const activeRoom = classrooms.find((r) => r.id.toString() === selectedClassroomId);
+                if (!activeRoom) return null;
+                const hasRoomGps = activeRoom.latitude !== null && activeRoom.longitude !== null;
+                return (
+                  <div style={{ marginTop: '8px', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '10px 12px', fontSize: '12px', color: '#1e3a8a', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <Wifi size={14} color="#0068ff" />
+                      <span>
+                        Wi-Fi: <strong>{activeRoom.wifi_name || 'Mạng trường'}</strong> • Dải IP:{' '}
+                        <code style={{ backgroundColor: '#dbeafe', padding: '1px 5px', borderRadius: '4px' }}>{activeRoom.ip_range}</code>
+                      </span>
+                    </div>
+                    {hasRoomGps && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: isSessionActive ? 'not-allowed' : 'pointer', fontSize: '11px', fontWeight: '600', color: '#059669' }}>
+                        <input
+                          type="checkbox"
+                          disabled={isSessionActive}
+                          checked={useClassroomGps}
+                          onChange={(e) => setUseClassroomGps(e.target.checked)}
+                        />
+                        Dùng tọa độ GPS cố định của phòng ({Number(activeRoom.latitude).toFixed(5)}, {Number(activeRoom.longitude).toFixed(5)})
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Cấu hình Vị trí GPS Tự động & Bán kính */}
@@ -794,10 +896,22 @@ function QRProjector() {
         <div style={{ backgroundColor: '#ffffff', border: '1px solid #e1e4e8', borderRadius: '16px', padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
           {isSessionActive ? (
             <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#059669', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', marginBottom: '16px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#059669', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', marginBottom: '8px' }}>
                 <ShieldCheck size={14} />
                 Đang điểm danh: Buổi {currentSession?.session_number || selectedSessionNumber} / {totalSessions} • Mã phiên #{currentSession?.id}
               </div>
+              {currentSession && (
+                <div style={{ fontSize: '11px', color: '#475569', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  {currentSession.classroom_code && (
+                    <span style={{ backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px', fontWeight: '600' }}>
+                      🏢 Phòng {currentSession.classroom_code}
+                    </span>
+                  )}
+                  <span style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', padding: '2px 8px', borderRadius: '6px', fontWeight: '600', fontFamily: 'monospace' }}>
+                    📡 IP: {currentSession.ip_range || '0.0.0.0/0'}
+                  </span>
+                </div>
+              )}
 
               <div style={{ padding: '16px', backgroundColor: '#ffffff', border: '3px solid #0068ff', borderRadius: '20px', boxShadow: '0 8px 24px rgba(0,104,255,0.15)', marginBottom: '16px' }}>
                 {qrToken ? (

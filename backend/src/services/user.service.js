@@ -3,6 +3,7 @@
  */
 const bcrypt = require('bcryptjs');
 const userModel = require('../models/user.model');
+const securityLogModel = require('../models/securityLog.model');
 const authService = require('./auth.service');
 const AppError = require('../utils/AppError');
 const ROLES = require('../constants/roles');
@@ -136,6 +137,14 @@ const unbindDevice = async (currentUser, targetUserId) => {
     }
 
     const updated = await userModel.unbindDevice(targetUserId);
+    await securityLogModel.recordSafe({
+        eventType: 'DEVICE_UNBIND',
+        severity: 'INFO',
+        userId: targetUserId,
+        actorId: currentUser.id,
+        registeredDeviceId: targetUser.device_id || null,
+        details: `Admin ${currentUser.username} đã gỡ liên kết thiết bị cho tài khoản ${targetUser.username}.`,
+    });
     return updated;
 };
 
@@ -156,7 +165,15 @@ const toggleLock = async (currentUser, targetUserId, isLocked) => {
         throw new AppError('User not found', 404);
     }
 
-    const updated = await userModel.setLockStatus(targetUserId, Boolean(isLocked));
+    const lockFlag = Boolean(isLocked);
+    const updated = await userModel.setLockStatus(targetUserId, lockFlag);
+    await securityLogModel.recordSafe({
+        eventType: 'ACCOUNT_LOCK_TOGGLE',
+        severity: lockFlag ? 'MEDIUM' : 'INFO',
+        userId: targetUserId,
+        actorId: currentUser.id,
+        details: `Admin ${currentUser.username} đã ${lockFlag ? 'KHÓA' : 'MỞ KHÓA'} tài khoản ${targetUser.username}.`,
+    });
     return updated;
 };
 

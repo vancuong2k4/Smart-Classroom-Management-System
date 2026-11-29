@@ -2,6 +2,7 @@ const attendanceModel = require('../models/attendance.model');
 const enrollmentModel = require('../models/enrollment.model');
 const sessionModel = require('../models/session.model');
 const userModel = require('../models/user.model');
+const securityLogModel = require('../models/securityLog.model');
 const courseService = require('./course.service');
 const qrService = require('./qr.service');
 const { withTransaction } = require('../utils/transaction');
@@ -14,6 +15,16 @@ const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }
         throw new AppError('User not found', 404);
     }
     if (dbUser.is_locked) {
+        await securityLogModel.recordSafe({
+            eventType: 'LOCKED_ACCOUNT_ATTEMPT',
+            severity: 'HIGH',
+            userId: user.id,
+            ipAddress,
+            deviceId: typeof deviceId === 'string' ? deviceId.trim() : null,
+            latitude,
+            longitude,
+            details: `Tài khoản đang bị khóa (${dbUser.username}) cố gắng thực hiện điểm danh.`,
+        });
         throw new AppError('Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Admin!', 403);
     }
 
@@ -26,13 +37,34 @@ const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }
         // Lần đầu điểm danh trên thiết bị: Tự động liên kết thiết bị
         await userModel.update(user.id, { deviceId: cleanDeviceId });
     } else if (dbUser.device_id !== cleanDeviceId) {
-        // Thiết bị không khớp với thiết bị đã đăng ký
+        // Thiết bị không khớp với thiết bị đã đăng ký -> Ghi nhận nghi vấn quét hộ
+        await securityLogModel.recordSafe({
+            eventType: 'DEVICE_MISMATCH',
+            severity: 'HIGH',
+            userId: user.id,
+            ipAddress,
+            deviceId: cleanDeviceId,
+            registeredDeviceId: dbUser.device_id,
+            latitude,
+            longitude,
+            details: `Cảnh báo dùng thiết bị lạ quét mã (Thiết bị gửi: ${cleanDeviceId.slice(0, 16)}..., Thiết bị đã khóa: ${dbUser.device_id.slice(0, 16)}...)`,
+        });
         throw new AppError('Tài khoản này đã được liên kết với một thiết bị khác. Vui lòng liên hệ Admin để đổi thiết bị!', 403);
     }
 
     // 1. Xác thực Token quét được
     const sessionId = await qrService.verifyToken(token);
     if (!sessionId) {
+        await securityLogModel.recordSafe({
+            eventType: 'EXPIRED_QR',
+            severity: 'MEDIUM',
+            userId: user.id,
+            ipAddress,
+            deviceId: cleanDeviceId,
+            latitude,
+            longitude,
+            details: 'Quét mã QR không hợp lệ hoặc đã hết hạn xoay vòng 10 giây (nghi vấn dùng ảnh chụp màn hình cũ).',
+        });
         throw new AppError('Mã QR không hợp lệ hoặc đã hết hạn', 400);
     }
 
@@ -56,18 +88,33 @@ const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }
     // 3. Phân quyền: Sinh viên phải nằm trong danh sách lớp
     const isEnrolled = await enrollmentModel.isEnrolled(context.course_id, user.id);
     if (!isEnrolled) {
+        await securityLogModel.recordSafe({
+            eventType: 'NOT_ENROLLED_ATTEMPT',
+            severity: 'LOW',
+            userId: user.id,
+            courseId: context.course_id,
+            sessionId,
+            ipAddress,
+            deviceId: cleanDeviceId,
+            latitude,
+            longitude,
+            details: `Sinh viên không thuộc danh sách lớp ${context.course_code} nhưng cố gắng quét mã phiên #${sessionId}.`,
+        });
         throw new AppError('Bạn không có trong danh sách đăng ký của lớp học này', 403);
     }
 
     // 4. Xử lý logic nghiệp vụ chống gian lận
     let finalStatus = 'PRESENT';
     let errorMessage = null;
+    let fraudEventType = null;
 
     if (!context.is_ip_valid) {
         finalStatus = 'INVALID_LOCATION';
+        fraudEventType = 'INVALID_IP';
         errorMessage = 'Điểm danh thất bại: Bạn đang không kết nối vào mạng Wi-Fi của trường.';
     } else if (context.distance_meters > context.radius_meters) {
         finalStatus = 'INVALID_LOCATION';
+        fraudEventType = 'OUT_OF_GPS_RANGE';
         errorMessage = `Điểm danh thất bại: Bạn cách bục giảng ${Math.round(context.distance_meters)}m (Cho phép tối đa ${context.radius_meters}m). Vui lòng di chuyển vào trong lớp.`;
     } else {
         // Kiểm tra đi muộn
@@ -86,6 +133,23 @@ const checkin = async (user, { token, latitude, longitude, ipAddress, deviceId }
         ipAddress,
         status: finalStatus
     });
+
+    if (fraudEventType) {
+        await securityLogModel.recordSafe({
+            eventType: fraudEventType,
+            severity: 'HIGH',
+            userId: user.id,
+            courseId: context.course_id,
+            sessionId,
+            ipAddress,
+            deviceId: cleanDeviceId,
+            distanceMeters: Math.round(context.distance_meters),
+            allowedRadiusMeters: context.radius_meters,
+            latitude,
+            longitude,
+            details: errorMessage,
+        });
+    }
 
     // 6. Trả lỗi nếu vi phạm nội quy để Front-end hiển thị popup đỏ
     if (errorMessage) {

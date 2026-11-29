@@ -28,6 +28,10 @@ const BASE_SELECT = `
            c.name               AS course_name,
            s.lecturer_id,
            u.username           AS lecturer_username,
+           s.classroom_id,
+           cl.code              AS classroom_code,
+           cl.name              AS classroom_name,
+           cl.wifi_name         AS classroom_wifi_name,
            ST_Y(s.location)     AS latitude,
            ST_X(s.location)     AS longitude,
            s.ip_range::text     AS ip_range,
@@ -40,8 +44,9 @@ const BASE_SELECT = `
            ${STATUS_SQL}        AS status,
            s.created_at
     FROM sessions s
-    JOIN courses c    ON c.id = s.course_id
-    LEFT JOIN users u ON u.id = s.lecturer_id
+    JOIN courses c       ON c.id = s.course_id
+    LEFT JOIN users u    ON u.id = s.lecturer_id
+    LEFT JOIN classrooms cl ON cl.id = s.classroom_id
 `;
 
 /** Điều kiện "phiên đang mở" dùng chung */
@@ -84,18 +89,18 @@ const lockCourse = async (courseId, db) => {
  * @returns {Promise<number>} id phiên vừa tạo
  */
 const create = async ({
-    courseId, lecturerId, latitude, longitude, ipRange,
+    courseId, lecturerId, classroomId = null, latitude, longitude, ipRange,
     radiusMeters, lateAfterMinutes, durationMinutes, sessionNumber,
 }, db = pool) => {
     const { rows } = await db.query(
         `INSERT INTO sessions
-            (course_id, lecturer_id, location, ip_range,
+            (course_id, lecturer_id, classroom_id, location, ip_range,
              radius_meters, late_after_minutes, start_time, end_time, session_number)
          VALUES
-            ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326), network($5::inet),
-             $6, $7, NOW(), NOW() + make_interval(mins => $8), $9)
+            ($1, $2, $3, ST_SetSRID(ST_MakePoint($4, $5), 4326), network($6::inet),
+             $7, $8, NOW(), NOW() + make_interval(mins => $9), $10)
          RETURNING id`,
-        [courseId, lecturerId, longitude, latitude, ipRange,
+        [courseId, lecturerId, classroomId, longitude, latitude, ipRange,
             radiusMeters, lateAfterMinutes, durationMinutes, sessionNumber || 1]
     );
     return rows[0].id;

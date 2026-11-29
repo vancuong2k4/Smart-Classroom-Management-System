@@ -10,6 +10,8 @@ const sessionRoutes = require('./session.routes');
 const attendanceRoutes = require('./attendance.routes');
 const reportRoutes = require('./report.routes');
 const leaveRequestRoutes = require('./leaveRequest.routes');
+const classroomRoutes = require('./classroom.routes');
+const securityRoutes = require('./security.routes');
 
 const router = express.Router();
 
@@ -20,5 +22,7 @@ router.use('/sessions', sessionRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/reports', reportRoutes);
 router.use('/leave-requests', leaveRequestRoutes);
+router.use('/classrooms', classroomRoutes);
+router.use('/security', securityRoutes);
 
 module.exports = router;

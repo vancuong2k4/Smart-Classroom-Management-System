@@ -20,7 +20,7 @@ const checkSessionContext = async (sessionId, lon, lat, ipAddress) => {
                 s.radius_meters,
                 s.late_after_minutes,
                 ST_DistanceSphere(s.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)) AS distance_meters,
-                (family($3::inet) = family(s.ip_range) AND $3::inet <<= s.ip_range) AS is_ip_valid,
+                (s.ip_range = '0.0.0.0/0'::cidr OR s.ip_range = '::/0'::cidr OR (family($3::inet) = family(s.ip_range) AND $3::inet <<= s.ip_range)) AS is_ip_valid,
                 CASE
                     WHEN s.closed_at IS NOT NULL THEN 'CLOSED'
                     WHEN NOW() < s.end_time      THEN 'ACTIVE'

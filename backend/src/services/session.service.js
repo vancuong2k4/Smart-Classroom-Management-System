@@ -1,4 +1,5 @@
 const sessionModel = require('../models/session.model');
+const classroomModel = require('../models/classroom.model');
 const courseService = require('./course.service');
 const { withTransaction } = require('../utils/transaction');
 const AppError = require('../utils/AppError');
@@ -8,10 +9,30 @@ const openSession = async (user, courseId, data) => {
     // Chỉ ADMIN hoặc GV của lớp mới được mở phiên
     const course = await courseService.getManageableCourse(user, courseId);
 
-    const radiusMeters = data.radiusMeters ?? config.defaultRadiusMeters;
+    // Xác định phòng học áp dụng: ưu tiên phòng học GV chọn khi mở phiên, fallback phòng mặc định của lớp
+    const targetClassroomId = data.classroomId !== undefined ? data.classroomId : course.default_classroom_id;
+    let classroom = null;
+    if (targetClassroomId) {
+        classroom = await classroomModel.findById(targetClassroomId);
+        if (!classroom && data.classroomId !== undefined) {
+            throw new AppError('Phòng học được chọn không tồn tại', 404);
+        }
+        if (classroom && !classroom.is_active && data.classroomId !== undefined) {
+            throw new AppError('Phòng học này đang tạm ngưng hoạt động', 400);
+        }
+    }
+
+    const latitude = data.latitude !== undefined ? data.latitude : classroom?.latitude;
+    const longitude = data.longitude !== undefined ? data.longitude : classroom?.longitude;
+
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+        throw new AppError('Thiếu tọa độ GPS phòng học (vui lòng cấp quyền GPS trình duyệt hoặc chọn phòng học đã cấu hình GPS)', 400);
+    }
+
+    const radiusMeters = data.radiusMeters ?? classroom?.default_radius_meters ?? config.defaultRadiusMeters;
     const lateAfterMinutes = data.lateAfterMinutes ?? config.defaultLateAfterMinutes;
     const durationMinutes = data.durationMinutes ?? config.defaultDurationMinutes;
-    const ipRange = data.ipRange ?? config.defaultIpRange;
+    const ipRange = data.ipRange ?? classroom?.ip_range ?? config.defaultIpRange;
 
     if (radiusMeters < config.minRadiusMeters || radiusMeters > config.maxRadiusMeters) {
         throw new AppError(`radius_meters must be between ${config.minRadiusMeters} and ${config.maxRadiusMeters}`, 400);
@@ -53,8 +74,9 @@ const openSession = async (user, courseId, data) => {
         const sessionId = await sessionModel.create({
             courseId,
             lecturerId: user.id,
-            latitude: data.latitude,
-            longitude: data.longitude,
+            classroomId: classroom ? classroom.id : null,
+            latitude,
+            longitude,
             ipRange,
             radiusMeters,
             lateAfterMinutes,

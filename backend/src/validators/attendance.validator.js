@@ -1,5 +1,6 @@
 const AppError = require('../utils/AppError');
 const net = require('net');
+const { extractClientIp } = require('../utils/network');
 
 const VALID_ATTENDANCE_STATUSES = ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT', 'INVALID_LOCATION'];
 
@@ -29,10 +30,7 @@ const validateCheckin = (req, res, next) => {
     // Lấy IP từ payload (cho mục đích giả lập/test) hoặc từ Request thực tế
     let clientIp = ip_address;
     if (!clientIp) {
-        clientIp = req.ip || req.connection?.remoteAddress;
-        if (clientIp && clientIp.startsWith('::ffff:')) {
-            clientIp = clientIp.substring(7); // Dọn dẹp IPv4-mapped IPv6
-        }
+        clientIp = extractClientIp(req);
     }
 
     if (!clientIp || !net.isIP(clientIp)) {
