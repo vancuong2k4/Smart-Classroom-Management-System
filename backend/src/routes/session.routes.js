@@ -14,6 +14,6 @@ router.get('/:sessionId', validateIdParams('sessionId'), sessionController.getBy
 router.post('/:sessionId/close', authorize(ROLES.ADMIN, ROLES.LECTURER), validateIdParams('sessionId'), sessionController.close);
 
 // GET    /api/sessions/:sessionId/dev-qr - API hỗ trợ test Postman
-router.get('/:sessionId/dev-qr', validateIdParams('sessionId'), sessionController.devGetQr);
+router.get('/:sessionId/dev-qr', authorize(ROLES.ADMIN, ROLES.LECTURER), validateIdParams('sessionId'), sessionController.devGetQr);
 
 module.exports = router;

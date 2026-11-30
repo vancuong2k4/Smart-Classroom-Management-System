@@ -36,7 +36,9 @@ const setupSocket = (io) => {
                 }
 
                 // Chỉ ADMIN hoặc GV phụ trách mới được xem mã QR máy chiếu
-                if (socket.user.role !== ROLES.ADMIN && socket.user.sub !== session.lecturer_id) {
+                if (socket.user.role !== ROLES.ADMIN &&
+                    (socket.user.role !== ROLES.LECTURER ||
+                     Number(socket.user.sub) !== Number(session.lecturer_id))) {
                     return socket.emit('error', { message: 'Forbidden' });
                 }
 
@@ -92,7 +94,7 @@ const setupSocket = (io) => {
                 }
             }
         }
-    }, sessionConfig.qrRotateIntervalMs);
+    }, Math.min(1000, sessionConfig.qrRotateIntervalMs));
 };
 
 module.exports = setupSocket;

@@ -43,6 +43,7 @@ function QRProjector() {
   const [useClassroomGps, setUseClassroomGps] = useState(false);
 
   const socketRef = useRef(null);
+  const closingRef = useRef(false);
 
   // Lấy vị trí GPS hiện tại từ Geolocation API của trình duyệt
   const fetchBrowserLocation = useCallback(() => {
@@ -194,10 +195,12 @@ function QRProjector() {
     });
 
     socket.on('new_qr', (qrData) => {
-      console.log('[Socket] Nhận mã QR động mới:', qrData);
+      console.log('[Socket] QR updated');
       const tokenStr = typeof qrData === 'string' ? qrData : qrData?.token || qrData?.qr_token || '';
       setQrToken(tokenStr);
-      setCountdown(10);
+      setCountdown(Math.max(0, Math.ceil(
+        Number(qrData?.expiresInMs ?? 10000) / 1000
+      )));
     });
 
     socket.on('attendance_scanned', (data) => {
@@ -303,55 +306,66 @@ function QRProjector() {
   }, [selectedClass, checkActiveSession]);
 
   // Dừng / Kết thúc phiên điểm danh
-  const handleStopSession = useCallback(
-    async (targetId) => {
-      const sessionIdToClose = targetId || currentSession?.id || conflictSessionId;
+  const handleStopSession = useCallback(async () => {
+    const sessionId = currentSession?.id;
+    if (!sessionId || closingRef.current) return;
+
+    closingRef.current = true;
+    setErrorMessage('');
+    setInfoMessage('');
+
+    try {
+      try {
+        await axiosClient.post(`/sessions/${sessionId}/close`);
+      } catch (err) {
+        const res = await axiosClient.get(`/sessions/${sessionId}`);
+        const session = res.data?.session || res.data?.data?.session;
+        if (!['CLOSED', 'EXPIRED'].includes(session?.status)) throw err;
+      }
 
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
       }
 
-      if (sessionIdToClose && selectedClass) {
-        try {
-          await axiosClient.post(`/courses/${selectedClass}/sessions/${sessionIdToClose}/close`);
-          // Cập nhật lại danh sách các buổi học sau khi đóng phiên
-          const res = await axiosClient.get(`/courses/${selectedClass}/sessions`);
-          const sessionList = res.data?.sessions || res.data?.data?.sessions || [];
-          setCourseSessions(sessionList);
-        } catch (err) {
-          console.warn('Đóng phiên ở backend gặp lỗi hoặc phiên đã kết thúc trước đó:', err);
-        }
-      }
-
       setIsSessionActive(false);
       setQrToken('');
       setCurrentSession(null);
       setConflictSessionId(null);
-      setErrorMessage('');
-      setInfoMessage('');
       setSessionTimeLeft(0);
-    },
-    [currentSession, conflictSessionId, selectedClass]
-  );
+      setInfoMessage('Phiên điểm danh đã kết thúc.');
+
+      if (selectedClass) {
+        const res = await axiosClient.get(`/courses/${selectedClass}/sessions`).catch(() => null);
+        if (res) {
+          setCourseSessions(res.data?.sessions || res.data?.data?.sessions || []);
+        }
+      }
+    } catch (err) {
+      setErrorMessage('Không thể xác nhận đóng phiên: ' +
+        (err.response?.data?.message || err.message));
+    } finally {
+      closingRef.current = false;
+    }
+  }, [currentSession, selectedClass]);
 
   // Đếm ngược thời gian đổi mã (10s) và thời gian phiên chiếu
   useEffect(() => {
     if (!isSessionActive) return;
 
     const timer = setInterval(() => {
-      setCountdown((prev) => (prev > 1 ? prev - 1 : 10));
-      setSessionTimeLeft((prev) => {
-        if (prev <= 1) {
-          handleStopSession();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setCountdown((prev) => Math.max(0, prev - 1));
+      setSessionTimeLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
   }, [isSessionActive, handleStopSession]);
+
+  useEffect(() => {
+    if (isSessionActive && sessionTimeLeft === 0) {
+      handleStopSession();
+    }
+  }, [isSessionActive, sessionTimeLeft, handleStopSession]);
 
   // Tự động làm mới danh sách sinh viên quét mã mỗi 5 giây khi phiên đang hoạt động
   useEffect(() => {
@@ -963,7 +977,7 @@ function QRProjector() {
               </button>
             ) : (
               <button
-                onClick={handleStopSession}
+                onClick={() => handleStopSession()}
                 style={{
                   marginTop: '8px',
                   backgroundColor: '#ef4444',
@@ -1010,7 +1024,7 @@ function QRProjector() {
               )}
 
               <div style={{ padding: '16px', backgroundColor: '#ffffff', border: '3px solid #0068ff', borderRadius: '20px', boxShadow: '0 8px 24px rgba(0,104,255,0.15)', marginBottom: '16px' }}>
-                {qrToken ? (
+                {qrToken && countdown > 0 ? (
                   <QRCodeSVG value={qrToken} size={220} level="H" includeMargin={true} />
                 ) : (
                   <div style={{ width: '220px', height: '220px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#0068ff' }}>
