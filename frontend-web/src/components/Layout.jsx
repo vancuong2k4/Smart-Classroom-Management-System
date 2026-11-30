@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { BookOpen, QrCode, BarChart3, LogOut, GraduationCap, ShieldCheck, Users, ClipboardList, Building2, ShieldAlert } from 'lucide-react';
+import { BookOpen, QrCode, BarChart3, LogOut, GraduationCap, ShieldCheck, Users, ClipboardList, Building2, ShieldAlert, CalendarDays } from 'lucide-react';
 
 function Layout({ onLogout }) {
   const navigate = useNavigate();
@@ -108,6 +108,31 @@ function Layout({ onLogout }) {
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span>Quản lý khóa học</span>
                 <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Danh sách lớp và môn học</span>
+              </div>
+            </NavLink>
+
+            {/* Menu "Thời khóa biểu" */}
+            <NavLink
+              to="/timetable"
+              style={({ isActive }) => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                fontSize: '14px',
+                fontWeight: '600',
+                color: '#ffffff',
+                textDecoration: 'none',
+                backgroundColor: isActive ? '#0040a8' : 'transparent',
+                boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.15)' : 'none',
+                transition: 'all 0.2s ease'
+              })}
+            >
+              <CalendarDays size={20} />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span>Thời khóa biểu</span>
+                <span style={{ fontSize: '10px', color: '#e0edff', fontWeight: 'normal' }}>Lịch giảng dạy & ca học tuần</span>
               </div>
             </NavLink>
 

@@ -32,6 +32,7 @@ Mỗi Task sau khi hoàn thành sẽ có 1 file `README_TXXX.md` trong thư mụ
 | T024 | Import Danh Sách Sinh Viên Tự Động Bằng File Excel / CSV | Frontend Web | ✅ Hoàn thành | [README_T024.md](./README_T024.md) |
 | T025 | Quản Lý Phòng Học & Hạ Tầng Mạng (Classrooms & Wi-Fi IP) | Fullstack | ✅ Hoàn thành | [README_T025.md](./README_T025.md) |
 | T026 | Trung Tâm Giám Sát & Nhật Ký Bảo Mật (Fraud Detection & Security Audit) | Fullstack | ✅ Hoàn thành | [README_T026.md](./README_T026.md) |
+| T027 | Lịch Học & Thời Khóa Biểu Tuần (Class Schedule & Timetable) | Fullstack | ✅ Hoàn thành | [README_T027.md](./README_T027.md) |
 
 ## Cấu trúc chuẩn của một file README_TXXX.md
 1. **Bảng thông tin** — Task ID, Stream, Epic, Người phụ trách, Trạng thái, Definition of Done

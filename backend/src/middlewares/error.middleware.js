@@ -19,7 +19,7 @@ const errorHandler = (err, req, res, next) => {
 
     // Lỗi nghiệp vụ đã dự đoán => trả message cho client
     if (err instanceof AppError) {
-        return sendError(res, { statusCode: err.statusCode, message: err.message });
+        return sendError(res, { statusCode: err.statusCode, message: err.message, data: err.data ?? null });
     }
 
     // Lỗi không lường trước (bug, mất kết nối DB...) => log chi tiết, ẩn chi tiết với client

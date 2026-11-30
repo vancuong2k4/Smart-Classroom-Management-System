@@ -11,6 +11,7 @@ import Users from './pages/Users';
 import LeaveRequests from './pages/LeaveRequests';
 import Classrooms from './pages/Classrooms';
 import SecurityAudit from './pages/SecurityAudit';
+import Timetable from './pages/Timetable';
 
 // Component Bảo vệ Tuyến đường (Chặn người dùng chưa đăng nhập)
 function ProtectedRoute({ token, children }) {
@@ -105,6 +106,8 @@ function App() {
           {/* Đường dẫn mặc định khi đăng nhập xong chuyển về /courses */}
           <Route index element={<Navigate to="/courses" replace />} />
           <Route path="courses" element={<Courses />} />
+          <Route path="timetable" element={<Timetable />} />
+          <Route path="schedules" element={<Timetable />} />
           <Route path="classrooms" element={<Classrooms />} />
           <Route path="security" element={<SecurityAudit />} />
           <Route path="qr-projector" element={<QRProjector />} />

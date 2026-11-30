@@ -18,10 +18,13 @@ import {
   Upload,
   CheckCircle,
   AlertTriangle,
-  Building2
+  Building2,
+  CalendarDays
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { parseStudentExcel, downloadStudentExcelTemplate } from '../utils/studentExcelParser';
+
+const DAY_SHORT_MAP = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
 
 function Courses() {
   // 1. Đọc currentUser từ localStorage.getItem('user') để xác định isAdmin
@@ -644,6 +647,36 @@ function Courses() {
                         Phòng mặc định: {course.classroom_code} ({course.classroom_ip_range || '0.0.0.0/0'})
                       </span>
                     )}
+                    {Array.isArray(course.weekly_schedules) && course.weekly_schedules.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
+                        {course.weekly_schedules.slice(0, 3).map((ws) => (
+                          <span
+                            key={ws.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              fontSize: '10px',
+                              fontWeight: '600',
+                              backgroundColor: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe',
+                              borderRadius: '6px',
+                              padding: '1px 6px',
+                            }}
+                          >
+                            <CalendarDays size={10} />
+                            {DAY_SHORT_MAP[ws.day_of_week] || `T${ws.day_of_week}`} {ws.start_time}-{ws.end_time}
+                            {ws.classroom_code ? ` (${ws.classroom_code})` : ''}
+                          </span>
+                        ))}
+                        {course.weekly_schedules.length > 3 && (
+                          <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '600' }}>
+                            +{course.weekly_schedules.length - 3} ca
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -727,6 +760,27 @@ function Courses() {
                   title="Xem và duyệt đơn nghỉ phép của lớp này"
                 >
                   <ClipboardList size={13} /> Đơn nghỉ phép lớp này
+                </Link>
+                <Link
+                  to={`/timetable?courseId=${selectedCourse.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: '#f0fdf4',
+                    color: '#047857',
+                    border: '1px solid #bbf7d0',
+                    borderRadius: '8px',
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    textDecoration: 'none',
+                    transition: 'all 0.2s ease',
+                  }}
+                  title="Xem và sắp xếp thời khóa biểu cho lớp này"
+                >
+                  <CalendarDays size={13} /> Thời khóa biểu lớp
                 </Link>
               </div>
             </div>

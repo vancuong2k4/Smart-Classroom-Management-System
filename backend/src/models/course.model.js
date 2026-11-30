@@ -26,6 +26,28 @@ const BASE_SELECT = `
            (SELECT COUNT(*)::int FROM enrollments e WHERE e.course_id = c.id) AS student_count,
            c.total_sessions,
            c.max_absences,
+           COALESCE(
+               (
+                   SELECT json_agg(
+                       json_build_object(
+                           'id', cs.id,
+                           'day_of_week', cs.day_of_week,
+                           'start_time', TO_CHAR(cs.start_time, 'HH24:MI'),
+                           'end_time', TO_CHAR(cs.end_time, 'HH24:MI'),
+                           'start_period', cs.start_period,
+                           'end_period', cs.end_period,
+                           'classroom_id', cs.classroom_id,
+                           'classroom_code', scl.code,
+                           'classroom_name', scl.name
+                       )
+                       ORDER BY cs.day_of_week ASC, cs.start_time ASC
+                   )
+                   FROM course_schedules cs
+                   LEFT JOIN classrooms scl ON scl.id = cs.classroom_id
+                   WHERE cs.course_id = c.id AND cs.is_active = TRUE
+               ),
+               '[]'::json
+           ) AS weekly_schedules,
            c.created_at
     FROM courses c
     LEFT JOIN users u ON u.id = c.lecturer_id
