@@ -21,11 +21,15 @@ const BASE_SELECT = `
            u.email AS student_email,
            c.code AS course_code,
            c.name AS course_name,
+           c.semester_id,
+           sem.name AS semester_name,
+           sem.academic_year AS semester_academic_year,
            c.lecturer_id,
            ru.username AS reviewer_username
     FROM leave_requests lr
     JOIN users u ON u.id = lr.student_id
     JOIN courses c ON c.id = lr.course_id
+    LEFT JOIN semesters sem ON sem.id = c.semester_id
     LEFT JOIN users ru ON ru.id = lr.reviewed_by
 `;
 
@@ -44,13 +48,18 @@ const findById = async (id) => {
     return rows[0] || null;
 };
 
-const findAll = async ({ courseId, status, studentId, lecturerId } = {}) => {
+const findAll = async ({ courseId, semesterId, status, studentId, lecturerId } = {}) => {
     const conditions = [];
     const values = [];
 
     if (courseId) {
         values.push(courseId);
         conditions.push(`lr.course_id = $${values.length}`);
+    }
+
+    if (semesterId) {
+        values.push(semesterId);
+        conditions.push(`c.semester_id = $${values.length}`);
     }
 
     if (status) {

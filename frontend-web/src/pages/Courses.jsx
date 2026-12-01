@@ -18,12 +18,18 @@ import {
   Upload,
   CheckCircle,
   AlertTriangle,
-  Building2
+  Building2,
+  CalendarDays,
+  CalendarRange
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { parseStudentExcel, downloadStudentExcelTemplate } from '../utils/studentExcelParser';
+import { useSemester } from '../context/semesterContextValue';
+
+const DAY_SHORT_MAP = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
 
 function Courses() {
+  const { semesters, currentSemester, selectedSemesterId, selectedSemester, refreshSemesters } = useSemester();
   // 1. Đọc currentUser từ localStorage.getItem('user') để xác định isAdmin
   let currentUser = null;
   try {
@@ -49,6 +55,7 @@ function Courses() {
   const [newCourseCode, setNewCourseCode] = useState('');
   const [newCourseLecturerId, setNewCourseLecturerId] = useState('');
   const [newCourseClassroomId, setNewCourseClassroomId] = useState('');
+  const [newCourseSemesterId, setNewCourseSemesterId] = useState('');
   const [newCourseTotalSessions, setNewCourseTotalSessions] = useState('10');
   const [newCourseMaxAbsences, setNewCourseMaxAbsences] = useState('2');
   const [submittingCourse, setSubmittingCourse] = useState(false);
@@ -138,12 +145,16 @@ function Courses() {
     }
   }, [isAdmin, fetchLecturers]);
 
-  // Tải danh sách lớp học thật từ Backend khi component mount
+  // Tải danh sách lớp học thật từ Backend theo Học kỳ đang chọn
   const fetchCourses = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const response = await axiosClient.get('/courses');
+      const semQuery =
+        selectedSemesterId && selectedSemesterId !== 'ALL'
+          ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+          : '';
+      const response = await axiosClient.get(`/courses${semQuery}`);
       const courseList = response.data?.courses || response?.courses || response.data || (Array.isArray(response) ? response : []);
       const validCourses = Array.isArray(courseList) ? courseList : [];
       setCourses(validCourses);
@@ -163,7 +174,7 @@ function Courses() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedSemesterId]);
 
   useEffect(() => {
     const loadCourses = async () => {
@@ -259,6 +270,13 @@ function Courses() {
       payload.default_classroom_id = Number(newCourseClassroomId);
     }
 
+    const targetSemId =
+      newCourseSemesterId ||
+      (selectedSemesterId && selectedSemesterId !== 'ALL' ? selectedSemesterId : currentSemester?.id);
+    if (targetSemId) {
+      payload.semester_id = Number(targetSemId);
+    }
+
     try {
       const response = await axiosClient.post('/courses', payload);
       const createdCourse = response.data?.course || response?.course || response.data || response;
@@ -283,12 +301,14 @@ function Courses() {
       setNewCourseCode('');
       setNewCourseLecturerId('');
       setNewCourseClassroomId('');
+      setNewCourseSemesterId('');
       setNewCourseTotalSessions('10');
       setNewCourseMaxAbsences('2');
       setCreateCourseParsedData(null);
       setCreateCourseFileError('');
       setShowAddCourseModal(false);
       await fetchCourses();
+      await refreshSemesters();
       if (createdCourse?.id) {
         setSelectedCourse(createdCourse);
       }
@@ -443,6 +463,7 @@ function Courses() {
           setStudents([]);
         }
         await fetchCourses();
+        await refreshSemesters();
       } catch (err) {
         console.error('Lỗi khi xóa lớp học:', err);
         const errMsg =
@@ -504,8 +525,18 @@ function Courses() {
       {/* Tiêu đề trang & Nút bật Modal tạo khóa học */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '24px' }}>
         <div>
-          <h1 style={{ fontSize: '24px', fontWeight: '700', color: '#081c36', margin: '0 0 4px 0' }}>Quản lý Khóa học & Lớp học phần</h1>
-          <p style={{ fontSize: '13px', color: '#7589a3', margin: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 style={{ fontSize: '24px', fontWeight: '700', color: '#081c36', margin: 0 }}>Quản lý Khóa học & Lớp học phần</h1>
+            <span style={{ fontSize: '12px', fontWeight: '600', backgroundColor: '#eff6ff', color: '#0068ff', border: '1px solid #bfdbfe', borderRadius: '999px', padding: '3px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <CalendarRange size={13} />
+              {selectedSemesterId === 'ALL'
+                ? 'Tất cả học kỳ'
+                : selectedSemester
+                  ? `${selectedSemester.name} • ${selectedSemester.academic_year}`
+                  : 'Học kỳ hiện tại'}
+            </span>
+          </div>
+          <p style={{ fontSize: '13px', color: '#7589a3', margin: '4px 0 0 0' }}>
             {isAdmin 
               ? 'Chế độ Quản trị viên: Quản lý toàn bộ lớp học, phân công giảng viên và cấu hình môn học.' 
               : 'Danh sách các lớp học phần phụ trách và quản lý tiến trình điểm danh sinh viên.'}
@@ -515,6 +546,13 @@ function Courses() {
           onClick={() => {
             setCreateCourseError('');
             setNewCourseLecturerId('');
+            setNewCourseSemesterId(
+              selectedSemesterId && selectedSemesterId !== 'ALL'
+                ? String(selectedSemesterId)
+                : currentSemester?.id
+                  ? String(currentSemester.id)
+                  : ''
+            );
             setShowAddCourseModal(true);
           }}
           style={{ backgroundColor: '#0068ff', color: '#ffffff', border: 'none', borderRadius: '12px', padding: '10px 18px', fontSize: '14px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0, 104, 255, 0.2)' }}
@@ -588,7 +626,14 @@ function Courses() {
                         <BookOpen size={20} />
                       </div>
                       <div>
-                        <span style={{ fontSize: '11px', fontWeight: '700', color: '#0068ff', backgroundColor: '#e5efff', padding: '2px 8px', borderRadius: '6px' }}>{course.code}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '11px', fontWeight: '700', color: '#0068ff', backgroundColor: '#e5efff', padding: '2px 8px', borderRadius: '6px' }}>{course.code}</span>
+                          {course.semester_name && (
+                            <span style={{ fontSize: '10px', fontWeight: '600', color: '#475569', backgroundColor: '#f1f5f9', padding: '2px 7px', borderRadius: '6px' }}>
+                              {course.semester_name} • {course.semester_academic_year}
+                            </span>
+                          )}
+                        </div>
                         <h3 style={{ fontSize: '15px', fontWeight: '600', color: '#081c36', margin: '4px 0 0 0' }}>{course.name}</h3>
                       </div>
                     </div>
@@ -643,6 +688,36 @@ function Courses() {
                         <Building2 size={12} />
                         Phòng mặc định: {course.classroom_code} ({course.classroom_ip_range || '0.0.0.0/0'})
                       </span>
+                    )}
+                    {Array.isArray(course.weekly_schedules) && course.weekly_schedules.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
+                        {course.weekly_schedules.slice(0, 3).map((ws) => (
+                          <span
+                            key={ws.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              fontSize: '10px',
+                              fontWeight: '600',
+                              backgroundColor: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe',
+                              borderRadius: '6px',
+                              padding: '1px 6px',
+                            }}
+                          >
+                            <CalendarDays size={10} />
+                            {DAY_SHORT_MAP[ws.day_of_week] || `T${ws.day_of_week}`} {ws.start_time}-{ws.end_time}
+                            {ws.classroom_code ? ` (${ws.classroom_code})` : ''}
+                          </span>
+                        ))}
+                        {course.weekly_schedules.length > 3 && (
+                          <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '600' }}>
+                            +{course.weekly_schedules.length - 3} ca
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -727,6 +802,27 @@ function Courses() {
                   title="Xem và duyệt đơn nghỉ phép của lớp này"
                 >
                   <ClipboardList size={13} /> Đơn nghỉ phép lớp này
+                </Link>
+                <Link
+                  to={`/timetable?courseId=${selectedCourse.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: '#f0fdf4',
+                    color: '#047857',
+                    border: '1px solid #bbf7d0',
+                    borderRadius: '8px',
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    textDecoration: 'none',
+                    transition: 'all 0.2s ease',
+                  }}
+                  title="Xem và sắp xếp thời khóa biểu cho lớp này"
+                >
+                  <CalendarDays size={13} /> Thời khóa biểu lớp
                 </Link>
               </div>
             </div>
@@ -820,7 +916,7 @@ function Courses() {
       {/* 4. Modal Tạo Khóa Học Mới */}
       {showAddCourseModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid #e1e4e8', borderRadius: '20px', padding: '24px', width: '100%', maxWidth: '440px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #e1e4e8', borderRadius: '20px', padding: '24px', width: '100%', maxWidth: '460px', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#081c36', margin: 0 }}>Tạo Khóa Học Phần Mới</h3>
               <button
@@ -866,6 +962,26 @@ function Courses() {
                   style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e1e4e8', backgroundColor: '#f5f7fb', fontSize: '13px', outline: 'none' }}
                 />
               </div>
+
+              {/* Học kỳ áp dụng */}
+              {semesters.length > 0 && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#081c36', marginBottom: '4px' }}>
+                    Học kỳ & Niên khóa *
+                  </label>
+                  <select
+                    value={newCourseSemesterId}
+                    onChange={(e) => setNewCourseSemesterId(e.target.value)}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e1e4e8', backgroundColor: '#f5f7fb', fontSize: '13px', outline: 'none' }}
+                  >
+                    {semesters.filter((s) => s.is_active || String(s.id) === String(newCourseSemesterId)).map((sem) => (
+                      <option key={sem.id} value={sem.id}>
+                        {sem.name} • {sem.academic_year} {sem.is_current ? '(Kỳ hiện tại)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Cấu hình Tổng số buổi & Số buổi vắng tối đa cho phép */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

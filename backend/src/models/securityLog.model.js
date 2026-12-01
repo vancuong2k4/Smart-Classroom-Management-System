@@ -82,13 +82,18 @@ const recordSafe = async (payload) => {
     }
 };
 
-const buildSecurityWhere = ({ lecturerId, eventType, severity, courseId, search, days }) => {
+const buildSecurityWhere = ({ lecturerId, semesterId, eventType, severity, courseId, search, days }) => {
     const conditions = [];
     const values = [];
 
     if (lecturerId) {
         values.push(lecturerId);
         conditions.push(`c.lecturer_id = $${values.length}`);
+    }
+
+    if (semesterId) {
+        values.push(Number(semesterId));
+        conditions.push(`c.semester_id = $${values.length}`);
     }
 
     if (eventType && eventType !== 'ALL') {
@@ -131,8 +136,8 @@ const buildSecurityWhere = ({ lecturerId, eventType, severity, courseId, search,
     };
 };
 
-const findSecurityLogs = async ({ lecturerId = null, eventType, severity, courseId, search, days, limit = 50, offset = 0 } = {}) => {
-    const { whereClause, values } = buildSecurityWhere({ lecturerId, eventType, severity, courseId, search, days });
+const findSecurityLogs = async ({ lecturerId = null, semesterId = null, eventType, severity, courseId, search, days, limit = 50, offset = 0 } = {}) => {
+    const { whereClause, values } = buildSecurityWhere({ lecturerId, semesterId, eventType, severity, courseId, search, days });
 
     const countRes = await pool.query(
         `SELECT COUNT(*)::int AS total
@@ -191,13 +196,17 @@ const findSecurityLogs = async ({ lecturerId = null, eventType, severity, course
     };
 };
 
-const findGlobalAuditLogs = async ({ lecturerId = null, courseId, search, days, limit = 50, offset = 0 } = {}) => {
+const findGlobalAuditLogs = async ({ lecturerId = null, semesterId = null, courseId, search, days, limit = 50, offset = 0 } = {}) => {
     const conditions = [];
     const values = [];
 
     if (lecturerId) {
         values.push(lecturerId);
         conditions.push(`c.lecturer_id = $${values.length}`);
+    }
+    if (semesterId) {
+        values.push(Number(semesterId));
+        conditions.push(`c.semester_id = $${values.length}`);
     }
     if (courseId) {
         values.push(Number(courseId));
@@ -271,12 +280,13 @@ const findGlobalAuditLogs = async ({ lecturerId = null, courseId, search, days, 
     };
 };
 
-const getOverviewStats = async ({ lecturerId = null, courseId, days = 14 } = {}) => {
+const getOverviewStats = async ({ lecturerId = null, semesterId = null, courseId, days = 14 } = {}) => {
     const effectiveDays = days && Number(days) > 0 ? Number(days) : null;
     const trendDays = effectiveDays && effectiveDays <= 30 ? effectiveDays : 14;
 
     const { whereClause, values } = buildSecurityWhere({
         lecturerId,
+        semesterId,
         courseId,
         days: effectiveDays,
     });
@@ -306,6 +316,10 @@ const getOverviewStats = async ({ lecturerId = null, courseId, days = 14 } = {})
         auditValues.push(lecturerId);
         auditConditions.push(`c.lecturer_id = $${auditValues.length}`);
     }
+    if (semesterId) {
+        auditValues.push(Number(semesterId));
+        auditConditions.push(`c.semester_id = $${auditValues.length}`);
+    }
     if (courseId) {
         auditValues.push(Number(courseId));
         auditConditions.push(`l.course_id = $${auditValues.length}`);
@@ -333,6 +347,12 @@ const getOverviewStats = async ({ lecturerId = null, courseId, days = 14 } = {})
         trendValues.push(lecturerId);
         trendSecConds.push(`c.lecturer_id = $${nextParamIdx}`);
         trendAuditConds.push(`c.lecturer_id = $${nextParamIdx}`);
+        nextParamIdx++;
+    }
+    if (semesterId) {
+        trendValues.push(Number(semesterId));
+        trendSecConds.push(`c.semester_id = $${nextParamIdx}`);
+        trendAuditConds.push(`c.semester_id = $${nextParamIdx}`);
         nextParamIdx++;
     }
     if (courseId) {

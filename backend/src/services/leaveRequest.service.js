@@ -59,9 +59,11 @@ const submitRequest = async (currentUser, { courseId, requestedDate, reason, pro
  * - LECTURER: chỉ xem đơn của các lớp mình phụ trách.
  * - ADMIN: toàn quyền xem tất cả.
  */
-const getLeaveRequests = async (currentUser, { courseId, status, studentId } = {}) => {
+const getLeaveRequests = async (currentUser, { courseId, semesterId, semester_id, status, studentId } = {}) => {
+    const rawSem = semesterId ?? semester_id;
     const filters = {
         courseId: courseId ? Number(courseId) : undefined,
+        semesterId: rawSem && /^\d+$/.test(String(rawSem)) ? Number(rawSem) : undefined,
         status: status ? String(status).toUpperCase() : undefined,
     };
 

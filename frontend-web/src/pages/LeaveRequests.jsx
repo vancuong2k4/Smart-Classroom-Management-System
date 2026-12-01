@@ -16,10 +16,12 @@ import {
   MessageSquare
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 function LeaveRequests() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
+  const { selectedSemesterId } = useSemester();
 
   // Danh sách lớp học và lớp đang chọn
   const [courses, setCourses] = useState([]);
@@ -42,23 +44,31 @@ function LeaveRequests() {
   // Modal xem ảnh minh chứng phóng to
   const [enlargedImage, setEnlargedImage] = useState(null);
 
-  // 1. Tải danh sách khóa học để hiển thị trong dropdown & đồng bộ courseId từ query params
+  // 1. Tải danh sách khóa học theo học kỳ & đồng bộ courseId từ query params
   useEffect(() => {
     let isMounted = true;
     const fetchCourses = async () => {
       try {
-        const res = await axiosClient.get('/courses');
+        const semQuery =
+          selectedSemesterId && selectedSemesterId !== 'ALL'
+            ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+            : '';
+        const res = await axiosClient.get(`/courses${semQuery}`);
         const list = res.data?.courses || res?.courses || res.data || (Array.isArray(res) ? res : []);
         if (isMounted) {
           const validCourses = Array.isArray(list) ? list : [];
           setCourses(validCourses);
 
-          if (queryCourseId) {
+          if (queryCourseId && validCourses.some((c) => c.id.toString() === queryCourseId)) {
             setSelectedCourseId(queryCourseId);
           } else if (validCourses.length > 0) {
             const firstId = validCourses[0].id.toString();
             setSelectedCourseId(firstId);
-            setSearchParams({ courseId: firstId });
+            setSearchParams({ courseId: firstId }, { replace: true });
+          } else {
+            setSelectedCourseId('');
+            setLeaveRequests([]);
+            setSearchParams({}, { replace: true });
           }
         }
       } catch (err) {
@@ -70,7 +80,7 @@ function LeaveRequests() {
     return () => {
       isMounted = false;
     };
-  }, [queryCourseId, setSearchParams]);
+  }, [queryCourseId, setSearchParams, selectedSemesterId]);
 
   // 2. Tải danh sách đơn xin nghỉ phép của lớp được chọn qua API GET /api/leave-requests/course/:courseId
   const fetchLeaveRequests = useCallback(async (courseId) => {

@@ -65,20 +65,28 @@ const getCourseReport = async (courseId) => {
  * Lấy lịch sử điểm danh chi tiết của một sinh viên cụ thể.
  * Có thể lọc theo courseId (nếu truyền vào) hoặc lấy tất cả các lớp.
  */
-const getStudentHistory = async (studentId, courseId = null) => {
+const getStudentHistory = async (studentId, courseId = null, semesterId = null) => {
     const params = [studentId];
-    let courseFilter = '';
+    const filters = [];
     
     if (courseId) {
         params.push(courseId);
-        courseFilter = 'AND c.id = $2';
+        filters.push(`c.id = $${params.length}`);
     }
+    if (semesterId) {
+        params.push(semesterId);
+        filters.push(`c.semester_id = $${params.length}`);
+    }
+    const extraFilter = filters.length > 0 ? `AND ${filters.join(' AND ')}` : '';
 
     const query = `
         SELECT
             c.id AS course_id,
             c.code AS course_code,
             c.name AS course_name,
+            c.semester_id,
+            sem.name AS semester_name,
+            sem.academic_year AS semester_academic_year,
             c.total_sessions::int AS total_sessions,
             c.max_absences::int AS max_absences,
             s.id AS session_id,
@@ -89,11 +97,12 @@ const getStudentHistory = async (studentId, courseId = null) => {
             a.created_at AS checked_in_at
         FROM sessions s
         JOIN courses c ON c.id = s.course_id
+        LEFT JOIN semesters sem ON sem.id = c.semester_id
         -- Chỉ lấy những lớp mà SV này có đăng ký
         JOIN enrollments e ON e.course_id = c.id AND e.student_id = $1
         -- LEFT JOIN với bảng điểm danh để xem trạng thái (nếu NULL nghĩa là vắng)
         LEFT JOIN attendance_records a ON a.session_id = s.id AND a.student_id = $1
-        WHERE 1=1 ${courseFilter}
+        WHERE 1=1 ${extraFilter}
         ORDER BY s.start_time DESC;
     `;
     

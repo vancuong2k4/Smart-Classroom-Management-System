@@ -21,6 +21,7 @@ import {
   Info,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 const EVENT_TYPE_META = {
   DEVICE_MISMATCH: {
@@ -110,6 +111,7 @@ function SecurityAudit() {
     console.error('Lỗi đọc user từ localStorage:', err);
   }
   const isAdmin = (currentUser?.role || '').toUpperCase() === 'ADMIN';
+  const { selectedSemesterId } = useSemester();
 
   // Bộ lọc chung
   const [daysFilter, setDaysFilter] = useState('14');
@@ -144,16 +146,22 @@ function SecurityAudit() {
   const [error, setError] = useState('');
   const [togglingUserId, setTogglingUserId] = useState(null);
 
-  // Tải danh sách môn học cho dropdown lọc
+  // Tải danh sách môn học cho dropdown lọc theo học kỳ
   const fetchCourses = useCallback(async () => {
     try {
-      const res = await axiosClient.get('/courses');
+      const semQuery =
+        selectedSemesterId && selectedSemesterId !== 'ALL'
+          ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+          : '';
+      const res = await axiosClient.get(`/courses${semQuery}`);
       const list = res.data?.courses || res.courses || [];
-      setCourses(Array.isArray(list) ? list : []);
+      const validList = Array.isArray(list) ? list : [];
+      setCourses(validList);
+      setCourseFilter((prev) => (prev && !validList.some((c) => String(c.id) === String(prev)) ? '' : prev));
     } catch (err) {
       console.warn('Lỗi tải danh sách môn học:', err);
     }
-  }, []);
+  }, [selectedSemesterId]);
 
   // Tải thống kê tổng quan
   const fetchOverview = useCallback(async () => {
@@ -163,6 +171,7 @@ function SecurityAudit() {
       const params = new URLSearchParams();
       if (daysFilter !== 'ALL') params.set('days', daysFilter);
       if (courseFilter) params.set('courseId', courseFilter);
+      if (selectedSemesterId && selectedSemesterId !== 'ALL') params.set('semesterId', selectedSemesterId);
 
       const res = await axiosClient.get(`/security/overview?${params.toString()}`);
       const data = res.data || res;
@@ -177,7 +186,7 @@ function SecurityAudit() {
     } finally {
       setLoadingOverview(false);
     }
-  }, [daysFilter, courseFilter]);
+  }, [daysFilter, courseFilter, selectedSemesterId]);
 
   // Tải danh sách Security Logs
   const fetchSecurityLogs = useCallback(async () => {
@@ -186,6 +195,7 @@ function SecurityAudit() {
       const params = new URLSearchParams();
       if (daysFilter !== 'ALL') params.set('days', daysFilter);
       if (courseFilter) params.set('courseId', courseFilter);
+      if (selectedSemesterId && selectedSemesterId !== 'ALL') params.set('semesterId', selectedSemesterId);
       if (eventTypeFilter !== 'ALL') params.set('eventType', eventTypeFilter);
       if (severityFilter !== 'ALL') params.set('severity', severityFilter);
       if (securitySearch.trim()) params.set('search', securitySearch.trim());
@@ -200,7 +210,7 @@ function SecurityAudit() {
     } finally {
       setLoadingSecurityLogs(false);
     }
-  }, [daysFilter, courseFilter, eventTypeFilter, severityFilter, securitySearch]);
+  }, [daysFilter, courseFilter, selectedSemesterId, eventTypeFilter, severityFilter, securitySearch]);
 
   // Tải danh sách Global Audit Logs
   const fetchAuditLogs = useCallback(async () => {
@@ -209,6 +219,7 @@ function SecurityAudit() {
       const params = new URLSearchParams();
       if (daysFilter !== 'ALL') params.set('days', daysFilter);
       if (courseFilter) params.set('courseId', courseFilter);
+      if (selectedSemesterId && selectedSemesterId !== 'ALL') params.set('semesterId', selectedSemesterId);
       if (auditSearch.trim()) params.set('search', auditSearch.trim());
       params.set('limit', '60');
 
@@ -221,7 +232,7 @@ function SecurityAudit() {
     } finally {
       setLoadingAuditLogs(false);
     }
-  }, [daysFilter, courseFilter, auditSearch]);
+  }, [daysFilter, courseFilter, selectedSemesterId, auditSearch]);
 
   // Khởi tạo dữ liệu
   useEffect(() => {

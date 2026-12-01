@@ -21,7 +21,9 @@ const exportCsv = async (req, res) => {
 
 const studentHistory = async (req, res) => {
     const courseId = req.query.courseId ? Number(req.query.courseId) : null;
-    const history = await reportService.getStudentHistory(req.user, courseId);
+    const rawSem = req.query.semester_id ?? req.query.semesterId;
+    const semesterId = rawSem && /^\d+$/.test(String(rawSem)) ? Number(rawSem) : null;
+    const history = await reportService.getStudentHistory(req.user, courseId, semesterId);
     return sendSuccess(res, {
         message: 'Lấy lịch sử cá nhân thành công',
         data: { history }

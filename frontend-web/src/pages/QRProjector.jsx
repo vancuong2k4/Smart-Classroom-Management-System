@@ -1,10 +1,22 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { QrCode, Play, Square, RefreshCw, Clock, ShieldCheck, Users, CheckCircle, AlertCircle, Loader2, MapPin, Building2, Wifi } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { QrCode, Play, Square, RefreshCw, Clock, ShieldCheck, Users, CheckCircle, AlertCircle, Loader2, MapPin, Building2, Wifi, CalendarDays } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io } from 'socket.io-client';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 function QRProjector() {
+  const [searchParams] = useSearchParams();
+  const { selectedSemesterId } = useSemester();
+  const initialQueryCourseId = searchParams.get('courseId') || '';
+  const initialQueryClassroomId = searchParams.get('classroomId') || '';
+  const initialQuerySessionNumber = searchParams.get('sessionNumber') || '';
+  const pendingSessionOverrideRef = useRef(
+    initialQuerySessionNumber ? Number(initialQuerySessionNumber) : null
+  );
+
+  const [todaySchedules, setTodaySchedules] = useState([]);
   const [courses, setCourses] = useState([]);
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedSessionNumber, setSelectedSessionNumber] = useState(1);
@@ -91,32 +103,54 @@ function QRProjector() {
     };
   }, [fetchBrowserLocation]);
 
-  // 1. Tải danh sách lớp học & danh sách phòng học khi mở trang
+  // 1. Tải danh sách lớp học, phòng học & lịch học hôm nay khi mở trang hoặc đổi học kỳ
   useEffect(() => {
     let isMounted = true;
     const fetchInitialData = async () => {
       try {
-        const [coursesRes, classroomsRes] = await Promise.all([
-          axiosClient.get('/courses'),
+        const semParam =
+          selectedSemesterId && selectedSemesterId !== 'ALL'
+            ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+            : '';
+        const todaySemParam = selectedSemesterId === 'ALL' ? '?semester_id=ALL' : semParam;
+
+        const [coursesRes, classroomsRes, todayRes] = await Promise.all([
+          axiosClient.get(`/courses${semParam}`),
           axiosClient.get('/classrooms?is_active=true').catch(() => ({ data: { classrooms: [] } })),
+          axiosClient.get(`/schedules/today${todaySemParam}`).catch(() => ({ data: { schedules: [] } })),
         ]);
         const courseList = coursesRes.data?.courses || coursesRes?.courses || coursesRes.data || (Array.isArray(coursesRes) ? coursesRes : []);
         const roomList = classroomsRes.data?.classrooms || classroomsRes?.classrooms || [];
+        const todayList = todayRes.data?.schedules || todayRes?.schedules || [];
 
         if (isMounted) {
           const validCourses = Array.isArray(courseList) ? courseList : [];
           const validRooms = Array.isArray(roomList) ? roomList : [];
           setCourses(validCourses);
           setClassrooms(validRooms);
+          setTodaySchedules(Array.isArray(todayList) ? todayList : []);
+
           if (validCourses.length > 0) {
-            setSelectedClass(validCourses[0].id.toString());
-            if (validCourses[0].default_classroom_id) {
-              setSelectedClassroomId(validCourses[0].default_classroom_id.toString());
-              const matchedRoom = validRooms.find((r) => r.id === validCourses[0].default_classroom_id);
+            const matchedCourse =
+              (initialQueryCourseId && validCourses.find((c) => c.id.toString() === initialQueryCourseId)) ||
+              validCourses[0];
+            setSelectedClass(matchedCourse.id.toString());
+
+            const targetRoomId =
+              (initialQueryClassroomId && validRooms.some((r) => r.id.toString() === initialQueryClassroomId)
+                ? initialQueryClassroomId
+                : matchedCourse.default_classroom_id?.toString()) || '';
+
+            if (targetRoomId) {
+              setSelectedClassroomId(targetRoomId);
+              const matchedRoom = validRooms.find((r) => r.id.toString() === targetRoomId);
               if (matchedRoom?.default_radius_meters) {
                 setRadiusMeters(String(matchedRoom.default_radius_meters));
               }
             }
+          } else {
+            setSelectedClass('');
+            setSelectedClassroomId('');
           }
         }
       } catch (err) {
@@ -127,7 +161,7 @@ function QRProjector() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialQueryCourseId, initialQueryClassroomId, selectedSemesterId]);
 
   // Tải danh sách điểm danh chi tiết của một phiên
   const fetchSessionRecords = useCallback(async (sessionId) => {
@@ -251,7 +285,12 @@ function QRProjector() {
               break;
             }
           }
-          setSelectedSessionNumber(nextBuoi);
+          if (pendingSessionOverrideRef.current && pendingSessionOverrideRef.current >= 1) {
+            setSelectedSessionNumber(pendingSessionOverrideRef.current);
+            pendingSessionOverrideRef.current = null;
+          } else {
+            setSelectedSessionNumber(nextBuoi);
+          }
         }
       } catch (err) {
         console.warn('Lỗi khi kiểm tra phiên điểm danh hoạt động:', err);
@@ -577,6 +616,74 @@ function QRProjector() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Ca học hôm nay theo Thời khóa biểu — Chọn nhanh */}
+      {!isSessionActive && todaySchedules.length > 0 && (
+        <div style={{ backgroundColor: '#ffffff', border: '1px solid #dbeafe', borderRadius: '14px', padding: '14px 18px', marginBottom: '20px', boxShadow: '0 1px 4px rgba(0, 104, 255, 0.05)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+            <CalendarDays size={16} style={{ color: '#0068ff' }} />
+            <span style={{ fontSize: '13px', fontWeight: '700', color: '#081c36' }}>
+              Lịch dạy hôm nay (Chọn nhanh lớp & phòng học):
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {todaySchedules.map((sched) => {
+              const isSelected = String(sched.course_id) === String(selectedClass);
+              const isLive = Boolean(sched.active_session_id);
+              return (
+                <button
+                  key={sched.id}
+                  type="button"
+                  onClick={() => {
+                    pendingSessionOverrideRef.current = sched.active_session_number || sched.next_session_number || 1;
+                    setSelectedClass(String(sched.course_id));
+                    if (sched.classroom_id) {
+                      setSelectedClassroomId(String(sched.classroom_id));
+                      const matchedRoom = classrooms.find((r) => r.id === sched.classroom_id);
+                      if (matchedRoom?.default_radius_meters) {
+                        setRadiusMeters(String(matchedRoom.default_radius_meters));
+                      }
+                    } else {
+                      setSelectedClassroomId('');
+                      setUseClassroomGps(false);
+                    }
+                  }}
+                  style={{
+                    border: isSelected ? '1.5px solid #0068ff' : '1px solid #e2e8f0',
+                    backgroundColor: isSelected ? '#eff6ff' : '#f8fafc',
+                    color: '#081c36',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span style={{ fontWeight: '700', color: '#0068ff' }}>
+                    {sched.start_time}-{sched.end_time}
+                  </span>
+                  <span style={{ fontWeight: '600' }}>
+                    [{sched.course_code}] {sched.course_name}
+                  </span>
+                  {sched.classroom_code && (
+                    <span style={{ fontSize: '11px', color: '#059669', fontWeight: '600' }}>
+                      • {sched.classroom_code}
+                    </span>
+                  )}
+                  {isLive && (
+                    <span style={{ fontSize: '10px', fontWeight: '700', backgroundColor: '#dcfce7', color: '#15803d', padding: '2px 6px', borderRadius: '6px' }}>
+                      Đang mở
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 

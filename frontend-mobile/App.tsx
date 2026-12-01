@@ -1,6 +1,7 @@
 import { API_URL } from './apiConfig';
 import QRScannerScreen from './QRScannerScreen';
 import LeaveRequestsScreen from './LeaveRequestsScreen';
+import TimetableScreen, { ScheduleItem } from './TimetableScreen';
 import { useCallback, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
@@ -64,6 +65,7 @@ function getAvatarInitials(user: User): string {
 
 type Tabs = {
   Home: undefined;
+  Timetable: undefined;
   Scan: undefined;
   History: undefined;
   Leave: undefined;
@@ -106,8 +108,19 @@ type Course = {
   id: number;
   code: string;
   name: string;
+  semester_id?: number | null;
+  semester_name?: string | null;
+  semester_academic_year?: string | null;
   lecturer_username: string | null;
   lecturer_full_name?: string | null;
+};
+type Semester = {
+  id: number;
+  code: string;
+  name: string;
+  academic_year: string;
+  is_current: boolean;
+  is_active: boolean;
 };
 type Attendance = {
   course_id: number; course_code: string; course_name: string;
@@ -239,7 +252,20 @@ function HomeScreen({
   navigation: BottomTabScreenProps<Tabs, 'Home'>['navigation'];
 }) {
   const [loggingOut, setLoggingOut] = useState(false);
+  const [courseSemesterFilter, setCourseSemesterFilter] = useState<'CURRENT' | 'ALL' | number>('CURRENT');
   const courses = useStudentData<Course>('/courses', 'courses');
+  const todaySchedules = useStudentData<ScheduleItem>('/schedules/today', 'schedules');
+  const semesters = useStudentData<Semester>('/semesters', 'semesters');
+  const currentSemester = semesters.items.find(sem => sem.is_current) || semesters.items[0] || null;
+  const activeSemesterTargetId =
+    courseSemesterFilter === 'CURRENT'
+      ? currentSemester?.id ?? null
+      : courseSemesterFilter === 'ALL'
+        ? null
+        : courseSemesterFilter;
+  const visibleCourses = activeSemesterTargetId === null
+    ? courses.items
+    : courses.items.filter(c => c.semester_id === activeSemesterTargetId || c.semester_id == null);
 
   const roleLabel =
     user.role === 'STUDENT'
@@ -272,7 +298,17 @@ function HomeScreen({
   return (
     <SafeAreaView style={s.screen} edges={['top']}>
       <ScrollView contentContainerStyle={s.homeContent}
-        refreshControl={<RefreshControl refreshing={courses.loading} onRefresh={courses.refresh} tintColor={BLUE} />}>
+        refreshControl={
+          <RefreshControl
+            refreshing={courses.loading || todaySchedules.loading || semesters.loading}
+            onRefresh={() => {
+              courses.refresh();
+              todaySchedules.refresh();
+              semesters.refresh();
+            }}
+            tintColor={BLUE}
+          />
+        }>
         <View style={s.rowBetween}>
           <View style={s.greetingColumn}>
             <Text style={s.brand}>SMART CLASSROOM</Text>
@@ -288,7 +324,11 @@ function HomeScreen({
           <View style={s.rowBetween}>
             <View style={s.lightBadge}>
               <Ionicons name="school-outline" size={17} color="white" />
-              <Text style={s.whiteSmall}>TÀI KHOẢN HỌC TẬP</Text>
+              <Text style={s.whiteSmall}>
+                {currentSemester
+                  ? `${currentSemester.name.toUpperCase()} · ${currentSemester.academic_year}`
+                  : 'TÀI KHOẢN HỌC TẬP'}
+              </Text>
             </View>
             <Ionicons name="shield-checkmark-outline" size={25} color="#BFD7FF" />
           </View>
@@ -352,13 +392,85 @@ function HomeScreen({
           <Ionicons name="chevron-forward" size={20} color="#98A2B3" />
         </Pressable>
 
+        <View style={s.rowBetween}>
+          <Text style={s.sectionTitle}>Lịch học hôm nay</Text>
+          <Pressable onPress={() => navigation.navigate('Timetable')}>
+            <Text style={s.linkMore}>Xem cả tuần ›</Text>
+          </Pressable>
+        </View>
+        {todaySchedules.loading || todaySchedules.error || !todaySchedules.items.length ? (
+          <DataMessage
+            loading={todaySchedules.loading}
+            error={todaySchedules.error}
+            empty="Hôm nay bạn không có ca học nào."
+            onRetry={todaySchedules.refresh}
+          />
+        ) : (
+          todaySchedules.items.map((sched) => {
+            const isLive = Boolean(sched.active_session_id);
+            return (
+              <View key={`home-sched-${sched.id}`} style={[s.dataCard, isLive && s.liveCardBorder]}>
+                <View style={s.rowBetween}>
+                  <Text style={s.schedTimeText}>
+                    {sched.start_time} - {sched.end_time}
+                    {sched.start_period && sched.end_period ? ` · Tiết ${sched.start_period}-${sched.end_period}` : ''}
+                  </Text>
+                  {isLive ? (
+                    <Pressable
+                      onPress={() => navigation.navigate('Scan')}
+                      style={({ pressed }) => [s.miniQrBadge, pressed && s.pressed]}
+                    >
+                      <Ionicons name="qr-code-outline" size={13} color="white" />
+                      <Text style={s.miniQrText}>Quét QR</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <Text style={s.actionTitle}>{sched.course_name}</Text>
+                <Text style={s.actionSubtitle}>
+                  {sched.course_code} · {sched.classroom_code ? `Phòng ${sched.classroom_code}` : 'Chưa gán phòng'}
+                </Text>
+              </View>
+            );
+          })
+        )}
+
         <Text style={s.sectionTitle}>Môn học của bạn</Text>
-        {courses.loading || courses.error || !courses.items.length
+        {semesters.items.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Pressable
+              style={[s.filter, courseSemesterFilter === 'ALL' && s.filterActive]}
+              onPress={() => setCourseSemesterFilter('ALL')}
+            >
+              <Text style={{ color: courseSemesterFilter === 'ALL' ? 'white' : BLUE, fontSize: 12, fontWeight: '600' }}>
+                Tất cả kỳ
+              </Text>
+            </Pressable>
+            {semesters.items.map((sem) => {
+              const isSelected =
+                courseSemesterFilter === sem.id ||
+                (courseSemesterFilter === 'CURRENT' && currentSemester?.id === sem.id);
+              return (
+                <Pressable
+                  key={sem.id}
+                  style={[s.filter, isSelected && s.filterActive]}
+                  onPress={() => setCourseSemesterFilter(sem.is_current ? 'CURRENT' : sem.id)}
+                >
+                  <Text style={{ color: isSelected ? 'white' : BLUE, fontSize: 12, fontWeight: '600' }}>
+                    {sem.name} ({sem.academic_year})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        {courses.loading || courses.error || !visibleCourses.length
           ? <DataMessage loading={courses.loading} error={courses.error}
-              empty="Bạn chưa đăng ký môn học nào." onRetry={courses.refresh} />
-          : courses.items.map(course => <View key={course.id} style={s.dataCard}>
+              empty="Chưa có môn học nào trong học kỳ này." onRetry={courses.refresh} />
+          : visibleCourses.map(course => <View key={course.id} style={s.dataCard}>
               <Text style={s.actionTitle}>{course.name}</Text>
-              <Text style={s.actionSubtitle}>Mã môn: {course.code}</Text>
+              <Text style={s.actionSubtitle}>
+                Mã môn: {course.code}{course.semester_name ? ` · ${course.semester_name} (${course.semester_academic_year})` : ''}
+              </Text>
               <Text style={s.actionSubtitle}>
                 Giảng viên: {(course.lecturer_full_name || '').trim() || course.lecturer_username || 'Chưa phân công'}
               </Text>
@@ -459,10 +571,10 @@ export default function App() {
       setPassword('');
       setShowPassword(false);
       setUser(account);
-    } catch {
+    } catch (err) {
       Alert.alert(
-        'Lỗi kết nối',
-        'Kiểm tra Docker, Wi-Fi và địa chỉ IP của Mac.'
+        'Lỗi kết nối máy chủ',
+        `Không thể kết nối đến máy chủ (${API_URL}).\n\nVui lòng kiểm tra:\n1. Server Backend đã chạy (npm run dev)\n2. Điện thoại và máy tính cùng chung Wi-Fi\n3. Địa chỉ IP trong apiConfig.ts`
       );
     } finally {
       clearTimeout(timeout);
@@ -503,6 +615,7 @@ export default function App() {
               tabBarIcon: ({ focused, color, size }) => {
                 const icons: Record<keyof Tabs, IconName> = {
                   Home: focused ? 'home' : 'home-outline',
+                  Timetable: focused ? 'calendar' : 'calendar-outline',
                   Scan: 'qr-code-outline',
                   History: focused ? 'time' : 'time-outline',
                   Leave: focused ? 'document-text' : 'document-text-outline',
@@ -525,6 +638,11 @@ export default function App() {
                   onLogout={handleLogout}
                   navigation={navigation}
                 />
+              )}
+            </Tab.Screen>
+            <Tab.Screen name="Timetable" options={{ title: 'Lịch học' }}>
+              {({ navigation }) => (
+                <TimetableScreen onOpenScan={() => navigation.navigate('Scan')} />
               )}
             </Tab.Screen>
             <Tab.Screen
@@ -640,6 +758,19 @@ export default function App() {
 
 const s = StyleSheet.create({
   dataCard: { backgroundColor: 'white', padding: 17, borderRadius: 18, gap: 6 },
+  liveCardBorder: { borderWidth: 1.5, borderColor: '#10B981' },
+  linkMore: { color: BLUE, fontSize: 13, fontWeight: '700' },
+  schedTimeText: { color: BLUE, fontSize: 12, fontWeight: '700' },
+  miniQrBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#059669',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  miniQrText: { color: 'white', fontSize: 11, fontWeight: '700' },
   errorText: { color: '#B91C1C', fontSize: 14, lineHeight: 21 },
   retryText: { color: BLUE, fontWeight: '700', paddingVertical: 10 },
   statusText: { fontSize: 13, fontWeight: '700', marginTop: 8 },

@@ -11,6 +11,11 @@ const BASE_SELECT = `
     SELECT c.id,
            c.code,
            c.name,
+           c.semester_id,
+           sem.code AS semester_code,
+           sem.name AS semester_name,
+           sem.academic_year AS semester_academic_year,
+           sem.is_current AS semester_is_current,
            c.lecturer_id,
            u.username AS lecturer_username,
            u.full_name AS lecturer_full_name,
@@ -26,8 +31,31 @@ const BASE_SELECT = `
            (SELECT COUNT(*)::int FROM enrollments e WHERE e.course_id = c.id) AS student_count,
            c.total_sessions,
            c.max_absences,
+           COALESCE(
+               (
+                   SELECT json_agg(
+                       json_build_object(
+                           'id', cs.id,
+                           'day_of_week', cs.day_of_week,
+                           'start_time', TO_CHAR(cs.start_time, 'HH24:MI'),
+                           'end_time', TO_CHAR(cs.end_time, 'HH24:MI'),
+                           'start_period', cs.start_period,
+                           'end_period', cs.end_period,
+                           'classroom_id', cs.classroom_id,
+                           'classroom_code', scl.code,
+                           'classroom_name', scl.name
+                       )
+                       ORDER BY cs.day_of_week ASC, cs.start_time ASC
+                   )
+                   FROM course_schedules cs
+                   LEFT JOIN classrooms scl ON scl.id = cs.classroom_id
+                   WHERE cs.course_id = c.id AND cs.is_active = TRUE
+               ),
+               '[]'::json
+           ) AS weekly_schedules,
            c.created_at
     FROM courses c
+    LEFT JOIN semesters sem ON sem.id = c.semester_id
     LEFT JOIN users u ON u.id = c.lecturer_id
     LEFT JOIN classrooms cl ON cl.id = c.default_classroom_id
 `;
@@ -39,6 +67,8 @@ const BASE_SELECT = `
 const UPDATABLE_COLUMNS = {
     code: 'code',
     name: 'name',
+    semesterId: 'semester_id',
+    semester_id: 'semester_id',
     lecturerId: 'lecturer_id',
     lecturer_id: 'lecturer_id',
     defaultClassroomId: 'default_classroom_id',
@@ -54,25 +84,44 @@ const findById = async (id) => {
     return rows[0] || null;
 };
 
-const findAll = async () => {
-    const { rows } = await pool.query(`${BASE_SELECT} ORDER BY c.created_at DESC`);
+const findAll = async ({ semesterId } = {}) => {
+    const conditions = [];
+    const values = [];
+    if (semesterId) {
+        values.push(semesterId);
+        conditions.push(`c.semester_id = $${values.length}`);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await pool.query(`${BASE_SELECT} ${whereClause} ORDER BY c.created_at DESC`, values);
     return rows;
 };
 
-const findByLecturer = async (lecturerId) => {
+const findByLecturer = async (lecturerId, { semesterId } = {}) => {
+    const conditions = ['c.lecturer_id = $1'];
+    const values = [lecturerId];
+    if (semesterId) {
+        values.push(semesterId);
+        conditions.push(`c.semester_id = $${values.length}`);
+    }
     const { rows } = await pool.query(
-        `${BASE_SELECT} WHERE c.lecturer_id = $1 ORDER BY c.created_at DESC`,
-        [lecturerId]
+        `${BASE_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY c.created_at DESC`,
+        values
     );
     return rows;
 };
 
-const findByStudent = async (studentId) => {
+const findByStudent = async (studentId, { semesterId } = {}) => {
+    const conditions = ['EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = c.id AND e.student_id = $1)'];
+    const values = [studentId];
+    if (semesterId) {
+        values.push(semesterId);
+        conditions.push(`c.semester_id = $${values.length}`);
+    }
     const { rows } = await pool.query(
         `${BASE_SELECT}
-         WHERE EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = c.id AND e.student_id = $1)
+         WHERE ${conditions.join(' AND ')}
          ORDER BY c.created_at DESC`,
-        [studentId]
+        values
     );
     return rows;
 };
@@ -80,12 +129,12 @@ const findByStudent = async (studentId) => {
 /**
  * @returns {Promise<number>} id của lớp vừa tạo
  */
-const create = async ({ code, name, lecturerId, defaultClassroomId = null, totalSessions = 10, maxAbsences = 2 }) => {
+const create = async ({ code, name, semesterId = null, lecturerId, defaultClassroomId = null, totalSessions = 10, maxAbsences = 2 }) => {
     const { rows } = await pool.query(
-        `INSERT INTO courses (code, name, lecturer_id, default_classroom_id, total_sessions, max_absences)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO courses (code, name, semester_id, lecturer_id, default_classroom_id, total_sessions, max_absences)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id`,
-        [code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences]
+        [code, name, semesterId, lecturerId, defaultClassroomId, totalSessions, maxAbsences]
     );
     return rows[0].id;
 };

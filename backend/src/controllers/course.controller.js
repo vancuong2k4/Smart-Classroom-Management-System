@@ -14,7 +14,9 @@ const create = async (req, res) => {
 };
 
 const list = async (req, res) => {
-    const courses = await courseService.listCourses(req.user);
+    const rawSem = req.query.semester_id ?? req.query.semesterId;
+    const semesterId = rawSem && /^\d+$/.test(String(rawSem)) ? Number(rawSem) : undefined;
+    const courses = await courseService.listCourses(req.user, { semesterId });
     return sendSuccess(res, {
         message: 'Get courses successfully',
         data: { courses },

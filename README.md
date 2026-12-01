@@ -1,7 +1,7 @@
 # 🎓 Smart Classroom Management System (SCMS)
 
 > **Hệ thống Quản lý Lớp học & Điểm danh Thông minh Chống Gian lận Đa lớp**  
-> Tích hợp: **Dynamic QR Code (Realtime WebSockets) + Định vị GPS (PostGIS) + Xác thực Wi-Fi IP (CIDR) + Khóa thiết bị (Device Binding) + Đơn xin nghỉ phép trực tuyến & Cảnh báo Cấm thi tự động.**
+> Tích hợp: **Dynamic QR Code (Realtime WebSockets) + Định vị GPS (PostGIS) + Xác thực Wi-Fi IP (CIDR) + Khóa thiết bị (Device Binding) + Thời khóa biểu Tuần chống trùng phòng & Đơn xin nghỉ phép trực tuyến.**
 
 ---
 
@@ -81,8 +81,14 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
   - Cấp tài khoản mới đơn lẻ trực tiếp.
   - **Import hàng loạt từ file Excel/CSV:** Nhận diện header linh hoạt cả tiếng Việt lẫn tiếng Anh, tự động đặt mật khẩu mặc định `123456`, bỏ qua dòng lỗi mà không ngắt chuỗi import.
   - **Quản trị bảo mật:** Đặt lại mật khẩu (Reset password), Khóa/Mở khóa tài khoản, Gỡ liên kết thiết bị (Device Unbinding).
+- **Quản lý Học kỳ & Niên khóa (Semesters & Multi-Year Filtering):**
+  - Tạo, chỉnh sửa, chuyển đổi **Học kỳ hiện tại** (ví dụ `2026 - 2027`, `2027 - 2028`, `2028 - 2029`...).
+  - Bộ chuyển đổi Học kỳ động ngay trên Sidebar cho phép lọc Khóa học, Thời khóa biểu, Thống kê, Đơn nghỉ phép và Nhật ký bảo mật theo từng kỳ riêng biệt.
 - **Quản lý khóa học (Courses):**
   - Tạo, cập nhật, xóa môn học; Phân công giảng viên phụ trách và gán **Phòng học mặc định**.
+- **Quản lý Thời khóa biểu & Lịch học Tuần (Timetable & Conflict Detection):**
+  - Sắp xếp lịch giảng dạy theo tuần cho các lớp học phần (Thứ, khung giờ `HH:MM`, tiết học, phòng học, khoảng ngày hiệu lực) ở cả chế độ Lưới tuần và Danh sách.
+  - Tự động kiểm tra và chặn xung đột thời gian thực: **Trùng phòng học**, **Trùng lịch giảng viên**, và **Trùng ca của chính môn học**.
 - **Quản lý Phòng học & Hạ tầng Mạng (Classrooms & Wi-Fi CIDR):**
   - Quản lý danh mục giảng đường, tòa nhà, tầng, sức chứa và trạng thái hoạt động.
   - Cấu hình **tên Wi-Fi (SSID)**, **dải IP chuẩn PostgreSQL CIDR** (hỗ trợ gợi ý nhanh subnet `/24` theo mạng hiện tại) và **tọa độ GPS bục giảng (PostGIS)** (lấy 1 chạm từ trình duyệt kèm liên kết Google Maps).
@@ -96,6 +102,9 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
   - Cấu hình chỉ số đào tạo: Tổng số buổi học phần (`total_sessions`, mặc định 10-15 buổi) và Số buổi vắng tối đa cho phép (`max_absences`, mặc định 2 buổi).
   - Quản lý danh sách sinh viên ghi danh vào lớp: Thêm/xóa sinh viên thủ công.
   - **Import danh sách sinh viên tự động từ file Excel/CSV:** Nhận diện linh hoạt cột MSSV (tiêu đề `mssv`, `ma_sv`, `student_id`, `username`...), tự động lọc trùng lặp, xem trước (Preview) danh sách trước khi nạp; báo cáo chi tiết sinh viên thêm mới, sinh viên đã có sẵn, cảnh báo sinh viên chưa có tài khoản; hỗ trợ tải file mẫu `.xlsx` và đính kèm danh sách ngay khi tạo môn học mới.
+- **Thời khóa biểu giảng dạy & Mở điểm danh 1 chạm:**
+  - Xếp và theo dõi lịch giảng dạy các môn phụ trách theo tuần, xem banner **Ca học hôm nay** và nhấn **Mở điểm danh** để chuyển thẳng sang Máy chiếu QR với lớp học, phòng học và số buổi tiếp theo được điền sẵn.
+  - Hỗ trợ chọn nhanh các ca học hôm nay ngay tại giao diện Máy chiếu QR.
 - **Mở phiên điểm danh thông minh theo Buổi học thực tế (Session Numbering):**
   - Giảng viên chủ động chọn cụ thể Buổi học cần mở (Buổi 1, Buổi 2... / Tổng số buổi) với huy hiệu nhận biết buổi đã học (`✓ Đã học`), đang mở (`🔥 Đang mở`) hoặc chưa học, kèm cảnh báo khi mở lại buổi cũ.
   - **Kế thừa cấu hình Phòng học & Hạ tầng Wi-Fi:** Tự động áp dụng phòng học mặc định của môn học (hoặc chọn phòng học khác) để khóa phiên theo dải IP Wi-Fi (CIDR), bán kính quét chuẩn và tùy chọn dùng tọa độ GPS cố định của phòng học hoặc GPS trình duyệt.
@@ -116,6 +125,7 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
 
 ### 3. Sinh Viên (Student) — *Mobile App*
 - **Đăng nhập & Lưu phiên an toàn:** Lưu trữ token bảo mật bằng SecureStore/Keychain.
+- **Xem Thời khóa biểu Hôm nay & Cả tuần:** Theo dõi trực tiếp lịch học hôm nay ngay trên Trang chủ và tab **Thời khóa biểu** (giờ học, số tiết, phòng học, tên Wi-Fi, giảng viên, trạng thái đã điểm danh); bấm **Quét QR ngay** khi giảng viên đang mở phiên điểm danh.
 - **Điểm danh 1 chạm:** Mở camera quét mã QR trên máy chiếu; App tự động đính kèm GPS tọa độ thực tế, IP mạng và Device UUID để đối soát.
 - **Xem Lịch sử điểm danh theo Lộ trình:** Theo dõi chi tiết lịch sử môn học theo buổi (`[Mã môn] · Buổi X / Y`), thời gian quét mã, thời gian duyệt đơn nghỉ phép, trạng thái hiển thị huy hiệu màu đồng bộ 100% với Web (Có mặt, Đi muộn, Nghỉ có phép, Vắng, Lỗi vị trí).
 - **Gửi Đơn xin nghỉ phép trực tuyến:**
@@ -203,7 +213,7 @@ Smart-Classroom-Management-System/
 │   ├── App.tsx                     # Entry point Expo Navigation
 │   └── package.json
 ├── docs/                           # Tài liệu dự án
-│   └── tasks/                      # Nhật ký chi tiết từng Task (T001 -> T019)
+│   └── tasks/                      # Nhật ký chi tiết từng Task (T001 -> T028)
 ├── docker-compose.yml              # Cấu hình Docker cho Postgres PostGIS, Redis, Backend
 ├── PROJECT_CONTEXT.md              # Bối cảnh nghiệp vụ và quy tắc code
 └── README.md                       # Tài liệu chính của dự án
@@ -377,6 +387,22 @@ Tất cả các API trả về theo chuẩn JSON thống nhất:
 - `GET /api/security/logs` — Nhật ký các lượt chặn gian lận & thao tác bảo mật (lọc theo loại sự kiện, mức độ, môn học, từ khóa).
 - `GET /api/security/audit-logs` — Nhật ký chỉnh sửa điểm danh thủ công tổng hợp trên toàn hệ thống / lớp giảng dạy.
 
+### 9. Lịch Học & Thời Khóa Biểu Tuần (Schedules & Timetable)
+- `GET    /api/schedules` — Lấy danh sách thời khóa biểu tuần theo quyền (Admin, Giảng viên, Sinh viên).
+- `GET    /api/schedules/today` — Lấy lịch học hôm nay (giờ Việt Nam `Asia/Ho_Chi_Minh`) kèm trạng thái phiên QR & điểm danh.
+- `POST   /api/schedules/check-conflict` — Kiểm tra trước xung đột phòng học, giảng viên và khung giờ lớp học phần.
+- `POST   /api/schedules` — Tạo ca học mới trong thời khóa biểu (chặn `409 Conflict` nếu trùng lịch).
+- `PATCH  /api/schedules/:id` — Cập nhật ca học kèm kiểm tra xung đột.
+- `DELETE /api/schedules/:id` — Xóa ca học khỏi thời khóa biểu.
+
+### 10. Quản Lý Học Kỳ & Niên Khóa (Semesters)
+- `GET    /api/semesters` — Lấy danh sách học kỳ và `current_semester`.
+- `GET    /api/semesters/current` — Lấy học kỳ đang hoạt động mặc định.
+- `POST   /api/semesters` — Admin tạo học kỳ mới.
+- `PATCH  /api/semesters/:id` — Admin cập nhật học kỳ.
+- `POST   /api/semesters/:id/set-current` — Admin chuyển đổi học kỳ hiện tại toàn hệ thống.
+- `DELETE /api/semesters/:id` — Admin xóa học kỳ trống chưa kích hoạt làm mặc định.
+
 ---
 
 ## 👥 Đội Ngũ Phát Triển (Team)
@@ -393,7 +419,7 @@ Dự án được xây dựng và duy trì bởi nhóm 3 thành viên:
 
 ## 📑 Tài Liệu Tham Khảo Thêm
 - Chi tiết quy tắc nghiệp vụ & coding conventions: xem [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md).
-- Nhật ký quá trình thực hiện từng Task (từ T001 đến T026): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
+- Nhật ký quá trình thực hiện từng Task (từ T001 đến T028): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
 
 ---
 

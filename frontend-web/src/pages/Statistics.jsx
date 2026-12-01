@@ -22,10 +22,12 @@ import {
   Check
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 function Statistics() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
+  const { selectedSemesterId } = useSemester();
 
   const [courses, setCourses] = useState([]);
   const [selectedClass, setSelectedClass] = useState(queryCourseId || '');
@@ -49,22 +51,32 @@ function Statistics() {
   const [editingStudent, setEditingStudent] = useState(null);
   const [overrideNotice, setOverrideNotice] = useState('');
 
-  // 1. Tải danh sách khóa học để hiển thị trong bộ lọc & đồng bộ courseId từ query params
+  // 1. Tải danh sách khóa học theo học kỳ & đồng bộ courseId từ query params
   useEffect(() => {
     let isMounted = true;
     const fetchCourses = async () => {
       try {
-        const res = await axiosClient.get('/courses');
+        const semQuery =
+          selectedSemesterId && selectedSemesterId !== 'ALL'
+            ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+            : '';
+        const res = await axiosClient.get(`/courses${semQuery}`);
         const list = res.data?.courses || res?.courses || res.data || (Array.isArray(res) ? res : []);
         if (isMounted) {
           const validCourses = Array.isArray(list) ? list : [];
           setCourses(validCourses);
 
-          if (queryCourseId) {
+          if (queryCourseId && validCourses.some((c) => c.id.toString() === queryCourseId)) {
             setSelectedClass(queryCourseId);
           } else if (validCourses.length > 0) {
-            setSelectedClass(validCourses[0].id.toString());
-            setSearchParams({ courseId: validCourses[0].id.toString() });
+            const firstId = validCourses[0].id.toString();
+            setSelectedClass(firstId);
+            setSearchParams({ courseId: firstId }, { replace: true });
+          } else {
+            setSelectedClass('');
+            setReportData([]);
+            setSessionsList([]);
+            setSearchParams({}, { replace: true });
           }
         }
       } catch (err) {
@@ -75,7 +87,7 @@ function Statistics() {
     return () => {
       isMounted = false;
     };
-  }, [queryCourseId, setSearchParams]);
+  }, [queryCourseId, setSearchParams, selectedSemesterId]);
 
   // 2. Gọi API GET: /api/reports/courses/${courseId} để lấy danh sách và thống kê điểm danh thật
   const fetchReport = useCallback(async (courseId) => {
