@@ -7,6 +7,8 @@ const { sendSuccess } = require('../utils/response');
 const list = async (req, res) => {
     const {
         course_id,
+        semester_id,
+        semesterId,
         classroom_id,
         lecturer_id,
         day_of_week,
@@ -19,6 +21,7 @@ const list = async (req, res) => {
 
     const schedules = await scheduleService.listSchedules(req.user, {
         courseId: toPosInt(course_id),
+        semesterId: toPosInt(semester_id ?? semesterId),
         classroomId: toPosInt(classroom_id),
         lecturerId: toPosInt(lecturer_id),
         dayOfWeek: toPosInt(day_of_week),
@@ -34,7 +37,13 @@ const list = async (req, res) => {
 };
 
 const today = async (req, res) => {
-    const result = await scheduleService.getTodaySchedules(req.user);
+    const rawSem = req.query.semester_id ?? req.query.semesterId;
+    const semesterId = rawSem === 'ALL'
+        ? 'ALL'
+        : rawSem && /^\d+$/.test(String(rawSem))
+            ? Number(rawSem)
+            : undefined;
+    const result = await scheduleService.getTodaySchedules(req.user, { semesterId });
     return sendSuccess(res, {
         message: 'Lấy lịch học hôm nay thành công',
         data: result,

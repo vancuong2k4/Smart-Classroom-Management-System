@@ -108,8 +108,19 @@ type Course = {
   id: number;
   code: string;
   name: string;
+  semester_id?: number | null;
+  semester_name?: string | null;
+  semester_academic_year?: string | null;
   lecturer_username: string | null;
   lecturer_full_name?: string | null;
+};
+type Semester = {
+  id: number;
+  code: string;
+  name: string;
+  academic_year: string;
+  is_current: boolean;
+  is_active: boolean;
 };
 type Attendance = {
   course_id: number; course_code: string; course_name: string;
@@ -241,8 +252,20 @@ function HomeScreen({
   navigation: BottomTabScreenProps<Tabs, 'Home'>['navigation'];
 }) {
   const [loggingOut, setLoggingOut] = useState(false);
+  const [courseSemesterFilter, setCourseSemesterFilter] = useState<'CURRENT' | 'ALL' | number>('CURRENT');
   const courses = useStudentData<Course>('/courses', 'courses');
   const todaySchedules = useStudentData<ScheduleItem>('/schedules/today', 'schedules');
+  const semesters = useStudentData<Semester>('/semesters', 'semesters');
+  const currentSemester = semesters.items.find(sem => sem.is_current) || semesters.items[0] || null;
+  const activeSemesterTargetId =
+    courseSemesterFilter === 'CURRENT'
+      ? currentSemester?.id ?? null
+      : courseSemesterFilter === 'ALL'
+        ? null
+        : courseSemesterFilter;
+  const visibleCourses = activeSemesterTargetId === null
+    ? courses.items
+    : courses.items.filter(c => c.semester_id === activeSemesterTargetId || c.semester_id == null);
 
   const roleLabel =
     user.role === 'STUDENT'
@@ -277,10 +300,11 @@ function HomeScreen({
       <ScrollView contentContainerStyle={s.homeContent}
         refreshControl={
           <RefreshControl
-            refreshing={courses.loading || todaySchedules.loading}
+            refreshing={courses.loading || todaySchedules.loading || semesters.loading}
             onRefresh={() => {
               courses.refresh();
               todaySchedules.refresh();
+              semesters.refresh();
             }}
             tintColor={BLUE}
           />
@@ -300,7 +324,11 @@ function HomeScreen({
           <View style={s.rowBetween}>
             <View style={s.lightBadge}>
               <Ionicons name="school-outline" size={17} color="white" />
-              <Text style={s.whiteSmall}>TÀI KHOẢN HỌC TẬP</Text>
+              <Text style={s.whiteSmall}>
+                {currentSemester
+                  ? `${currentSemester.name.toUpperCase()} · ${currentSemester.academic_year}`
+                  : 'TÀI KHOẢN HỌC TẬP'}
+              </Text>
             </View>
             <Ionicons name="shield-checkmark-outline" size={25} color="#BFD7FF" />
           </View>
@@ -407,12 +435,42 @@ function HomeScreen({
         )}
 
         <Text style={s.sectionTitle}>Môn học của bạn</Text>
-        {courses.loading || courses.error || !courses.items.length
+        {semesters.items.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Pressable
+              style={[s.filter, courseSemesterFilter === 'ALL' && s.filterActive]}
+              onPress={() => setCourseSemesterFilter('ALL')}
+            >
+              <Text style={{ color: courseSemesterFilter === 'ALL' ? 'white' : BLUE, fontSize: 12, fontWeight: '600' }}>
+                Tất cả kỳ
+              </Text>
+            </Pressable>
+            {semesters.items.map((sem) => {
+              const isSelected =
+                courseSemesterFilter === sem.id ||
+                (courseSemesterFilter === 'CURRENT' && currentSemester?.id === sem.id);
+              return (
+                <Pressable
+                  key={sem.id}
+                  style={[s.filter, isSelected && s.filterActive]}
+                  onPress={() => setCourseSemesterFilter(sem.is_current ? 'CURRENT' : sem.id)}
+                >
+                  <Text style={{ color: isSelected ? 'white' : BLUE, fontSize: 12, fontWeight: '600' }}>
+                    {sem.name} ({sem.academic_year})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        {courses.loading || courses.error || !visibleCourses.length
           ? <DataMessage loading={courses.loading} error={courses.error}
-              empty="Bạn chưa đăng ký môn học nào." onRetry={courses.refresh} />
-          : courses.items.map(course => <View key={course.id} style={s.dataCard}>
+              empty="Chưa có môn học nào trong học kỳ này." onRetry={courses.refresh} />
+          : visibleCourses.map(course => <View key={course.id} style={s.dataCard}>
               <Text style={s.actionTitle}>{course.name}</Text>
-              <Text style={s.actionSubtitle}>Mã môn: {course.code}</Text>
+              <Text style={s.actionSubtitle}>
+                Mã môn: {course.code}{course.semester_name ? ` · ${course.semester_name} (${course.semester_academic_year})` : ''}
+              </Text>
               <Text style={s.actionSubtitle}>
                 Giảng viên: {(course.lecturer_full_name || '').trim() || course.lecturer_username || 'Chưa phân công'}
               </Text>

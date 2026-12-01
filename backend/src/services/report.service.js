@@ -33,12 +33,12 @@ const exportCourseReportCsv = async (user, courseId) => {
     return csvContent;
 };
 
-const getStudentHistory = async (user, courseId = null) => {
+const getStudentHistory = async (user, courseId = null, semesterId = null) => {
     // Nếu truyền courseId, kiểm tra xem SV có đăng ký lớp đó không
     if (courseId) {
         await courseService.getCourse(user, courseId);
     }
-    return reportModel.getStudentHistory(user.id, courseId);
+    return reportModel.getStudentHistory(user.id, courseId, semesterId);
 };
 
 module.exports = {

@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 const DAYS_OF_WEEK = [
   { value: 1, short: 'T2', label: 'Thứ 2' },
@@ -68,6 +69,7 @@ function Timetable() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId') || '';
+  const { selectedSemesterId } = useSemester();
 
   let currentUser = null;
   try {
@@ -124,10 +126,19 @@ function Timetable() {
     setLoading(true);
     setError('');
     try {
+      const semParam =
+        selectedSemesterId && selectedSemesterId !== 'ALL'
+          ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+          : '';
+      const todaySemParam =
+        selectedSemesterId === 'ALL'
+          ? '?semester_id=ALL'
+          : semParam;
+
       const requests = [
-        axiosClient.get('/schedules'),
-        axiosClient.get('/schedules/today'),
-        axiosClient.get('/courses'),
+        axiosClient.get(`/schedules${semParam}`),
+        axiosClient.get(`/schedules/today${todaySemParam}`),
+        axiosClient.get(`/courses${semParam}`),
         axiosClient.get('/classrooms?is_active=true'),
       ];
       if (isAdmin) {
@@ -157,7 +168,7 @@ function Timetable() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, selectedSemesterId]);
 
   useEffect(() => {
     let isMounted = true;

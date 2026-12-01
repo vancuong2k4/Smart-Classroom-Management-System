@@ -81,6 +81,9 @@ Hệ thống thiết lập một hàng rào bảo mật 4 lớp khép kín:
   - Cấp tài khoản mới đơn lẻ trực tiếp.
   - **Import hàng loạt từ file Excel/CSV:** Nhận diện header linh hoạt cả tiếng Việt lẫn tiếng Anh, tự động đặt mật khẩu mặc định `123456`, bỏ qua dòng lỗi mà không ngắt chuỗi import.
   - **Quản trị bảo mật:** Đặt lại mật khẩu (Reset password), Khóa/Mở khóa tài khoản, Gỡ liên kết thiết bị (Device Unbinding).
+- **Quản lý Học kỳ & Niên khóa (Semesters & Multi-Year Filtering):**
+  - Tạo, chỉnh sửa, chuyển đổi **Học kỳ hiện tại** (ví dụ `2026 - 2027`, `2027 - 2028`, `2028 - 2029`...).
+  - Bộ chuyển đổi Học kỳ động ngay trên Sidebar cho phép lọc Khóa học, Thời khóa biểu, Thống kê, Đơn nghỉ phép và Nhật ký bảo mật theo từng kỳ riêng biệt.
 - **Quản lý khóa học (Courses):**
   - Tạo, cập nhật, xóa môn học; Phân công giảng viên phụ trách và gán **Phòng học mặc định**.
 - **Quản lý Thời khóa biểu & Lịch học Tuần (Timetable & Conflict Detection):**
@@ -210,7 +213,7 @@ Smart-Classroom-Management-System/
 │   ├── App.tsx                     # Entry point Expo Navigation
 │   └── package.json
 ├── docs/                           # Tài liệu dự án
-│   └── tasks/                      # Nhật ký chi tiết từng Task (T001 -> T027)
+│   └── tasks/                      # Nhật ký chi tiết từng Task (T001 -> T028)
 ├── docker-compose.yml              # Cấu hình Docker cho Postgres PostGIS, Redis, Backend
 ├── PROJECT_CONTEXT.md              # Bối cảnh nghiệp vụ và quy tắc code
 └── README.md                       # Tài liệu chính của dự án
@@ -392,6 +395,14 @@ Tất cả các API trả về theo chuẩn JSON thống nhất:
 - `PATCH  /api/schedules/:id` — Cập nhật ca học kèm kiểm tra xung đột.
 - `DELETE /api/schedules/:id` — Xóa ca học khỏi thời khóa biểu.
 
+### 10. Quản Lý Học Kỳ & Niên Khóa (Semesters)
+- `GET    /api/semesters` — Lấy danh sách học kỳ và `current_semester`.
+- `GET    /api/semesters/current` — Lấy học kỳ đang hoạt động mặc định.
+- `POST   /api/semesters` — Admin tạo học kỳ mới.
+- `PATCH  /api/semesters/:id` — Admin cập nhật học kỳ.
+- `POST   /api/semesters/:id/set-current` — Admin chuyển đổi học kỳ hiện tại toàn hệ thống.
+- `DELETE /api/semesters/:id` — Admin xóa học kỳ trống chưa kích hoạt làm mặc định.
+
 ---
 
 ## 👥 Đội Ngũ Phát Triển (Team)
@@ -408,7 +419,7 @@ Dự án được xây dựng và duy trì bởi nhóm 3 thành viên:
 
 ## 📑 Tài Liệu Tham Khảo Thêm
 - Chi tiết quy tắc nghiệp vụ & coding conventions: xem [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md).
-- Nhật ký quá trình thực hiện từng Task (từ T001 đến T027): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
+- Nhật ký quá trình thực hiện từng Task (từ T001 đến T028): xem [`docs/tasks/README.md`](./docs/tasks/README.md).
 
 ---
 

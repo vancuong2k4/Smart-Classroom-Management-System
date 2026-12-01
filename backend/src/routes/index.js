@@ -13,6 +13,7 @@ const leaveRequestRoutes = require('./leaveRequest.routes');
 const classroomRoutes = require('./classroom.routes');
 const securityRoutes = require('./security.routes');
 const scheduleRoutes = require('./schedule.routes');
+const semesterRoutes = require('./semester.routes');
 
 const router = express.Router();
 
@@ -26,5 +27,6 @@ router.use('/leave-requests', leaveRequestRoutes);
 router.use('/classrooms', classroomRoutes);
 router.use('/security', securityRoutes);
 router.use('/schedules', scheduleRoutes);
+router.use('/semesters', semesterRoutes);
 
 module.exports = router;

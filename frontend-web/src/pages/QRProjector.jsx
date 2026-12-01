@@ -4,9 +4,11 @@ import { QrCode, Play, Square, RefreshCw, Clock, ShieldCheck, Users, CheckCircle
 import { QRCodeSVG } from 'qrcode.react';
 import { io } from 'socket.io-client';
 import axiosClient from '../api/axiosClient';
+import { useSemester } from '../context/semesterContextValue';
 
 function QRProjector() {
   const [searchParams] = useSearchParams();
+  const { selectedSemesterId } = useSemester();
   const initialQueryCourseId = searchParams.get('courseId') || '';
   const initialQueryClassroomId = searchParams.get('classroomId') || '';
   const initialQuerySessionNumber = searchParams.get('sessionNumber') || '';
@@ -100,15 +102,21 @@ function QRProjector() {
     };
   }, [fetchBrowserLocation]);
 
-  // 1. Tải danh sách lớp học, phòng học & lịch học hôm nay khi mở trang
+  // 1. Tải danh sách lớp học, phòng học & lịch học hôm nay khi mở trang hoặc đổi học kỳ
   useEffect(() => {
     let isMounted = true;
     const fetchInitialData = async () => {
       try {
+        const semParam =
+          selectedSemesterId && selectedSemesterId !== 'ALL'
+            ? `?semester_id=${encodeURIComponent(selectedSemesterId)}`
+            : '';
+        const todaySemParam = selectedSemesterId === 'ALL' ? '?semester_id=ALL' : semParam;
+
         const [coursesRes, classroomsRes, todayRes] = await Promise.all([
-          axiosClient.get('/courses'),
+          axiosClient.get(`/courses${semParam}`),
           axiosClient.get('/classrooms?is_active=true').catch(() => ({ data: { classrooms: [] } })),
-          axiosClient.get('/schedules/today').catch(() => ({ data: { schedules: [] } })),
+          axiosClient.get(`/schedules/today${todaySemParam}`).catch(() => ({ data: { schedules: [] } })),
         ]);
         const courseList = coursesRes.data?.courses || coursesRes?.courses || coursesRes.data || (Array.isArray(coursesRes) ? coursesRes : []);
         const roomList = classroomsRes.data?.classrooms || classroomsRes?.classrooms || [];
@@ -139,6 +147,9 @@ function QRProjector() {
                 setRadiusMeters(String(matchedRoom.default_radius_meters));
               }
             }
+          } else {
+            setSelectedClass('');
+            setSelectedClassroomId('');
           }
         }
       } catch (err) {
@@ -149,7 +160,7 @@ function QRProjector() {
     return () => {
       isMounted = false;
     };
-  }, [initialQueryCourseId, initialQueryClassroomId]);
+  }, [initialQueryCourseId, initialQueryClassroomId, selectedSemesterId]);
 
   // Tải danh sách điểm danh chi tiết của một phiên
   const fetchSessionRecords = useCallback(async (sessionId) => {

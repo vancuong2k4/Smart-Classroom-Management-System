@@ -12,19 +12,21 @@ const resolveScope = async (currentUser, courseId) => {
     return currentUser.role === ROLES.ADMIN ? null : currentUser.id;
 };
 
-const getOverview = async (currentUser, { courseId, days } = {}) => {
+const getOverview = async (currentUser, { courseId, semesterId, days } = {}) => {
     const lecturerId = await resolveScope(currentUser, courseId);
     return securityLogModel.getOverviewStats({
         lecturerId,
+        semesterId: semesterId && /^\d+$/.test(String(semesterId)) ? Number(semesterId) : undefined,
         courseId: courseId ? Number(courseId) : undefined,
         days: days !== undefined ? Number(days) : 14,
     });
 };
 
-const listSecurityLogs = async (currentUser, { eventType, severity, courseId, search, days, limit, offset } = {}) => {
+const listSecurityLogs = async (currentUser, { eventType, severity, courseId, semesterId, search, days, limit, offset } = {}) => {
     const lecturerId = await resolveScope(currentUser, courseId);
     return securityLogModel.findSecurityLogs({
         lecturerId,
+        semesterId: semesterId && /^\d+$/.test(String(semesterId)) ? Number(semesterId) : undefined,
         eventType,
         severity,
         courseId: courseId ? Number(courseId) : undefined,
@@ -35,10 +37,11 @@ const listSecurityLogs = async (currentUser, { eventType, severity, courseId, se
     });
 };
 
-const listAuditLogs = async (currentUser, { courseId, search, days, limit, offset } = {}) => {
+const listAuditLogs = async (currentUser, { courseId, semesterId, search, days, limit, offset } = {}) => {
     const lecturerId = await resolveScope(currentUser, courseId);
     return securityLogModel.findGlobalAuditLogs({
         lecturerId,
+        semesterId: semesterId && /^\d+$/.test(String(semesterId)) ? Number(semesterId) : undefined,
         courseId: courseId ? Number(courseId) : undefined,
         search,
         days: days !== undefined ? Number(days) : undefined,

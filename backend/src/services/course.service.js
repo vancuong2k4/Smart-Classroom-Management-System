@@ -10,6 +10,7 @@ const courseModel = require('../models/course.model');
 const enrollmentModel = require('../models/enrollment.model');
 const userModel = require('../models/user.model');
 const classroomModel = require('../models/classroom.model');
+const semesterModel = require('../models/semester.model');
 const AppError = require('../utils/AppError');
 const PG_ERROR = require('../utils/pgErrors');
 const ROLES = require('../constants/roles');
@@ -32,7 +33,7 @@ const assertIsLecturer = async (lecturerId) => {
  */
 const handleDuplicateCode = (err) => {
     if (err.code === PG_ERROR.UNIQUE_VIOLATION) {
-        throw new AppError('Course code already exists', 409);
+        throw new AppError('Mã môn học đã tồn tại trong học kỳ này', 409);
     }
     throw err;
 };
@@ -52,7 +53,7 @@ const getManageableCourse = async (user, courseId) => {
     throw new AppError('You do not have permission to manage this course', 403);
 };
 
-const createCourse = async (user, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
+const createCourse = async (user, { code, name, semesterId, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
     let assignedLecturerId = lecturerId ?? null;
 
     if (user.role === ROLES.LECTURER) {
@@ -72,11 +73,25 @@ const createCourse = async (user, { code, name, lecturerId, defaultClassroomId, 
         }
     }
 
+    let resolvedSemesterId = semesterId ?? null;
+    if (resolvedSemesterId !== null) {
+        const sem = await semesterModel.findById(resolvedSemesterId);
+        if (!sem) {
+            throw new AppError('Học kỳ được chọn không tồn tại trên hệ thống', 400);
+        }
+    } else {
+        const currentSem = await semesterModel.findCurrent();
+        if (currentSem) {
+            resolvedSemesterId = currentSem.id;
+        }
+    }
+
     let courseId;
     try {
         courseId = await courseModel.create({
             code,
             name,
+            semesterId: resolvedSemesterId,
             lecturerId: assignedLecturerId,
             defaultClassroomId: defaultClassroomId ?? null,
             totalSessions: totalSessions !== undefined ? totalSessions : 10,
@@ -88,14 +103,14 @@ const createCourse = async (user, { code, name, lecturerId, defaultClassroomId, 
     return courseModel.findById(courseId);
 };
 
-const listCourses = async (user) => {
+const listCourses = async (user, { semesterId } = {}) => {
     switch (user.role) {
         case ROLES.ADMIN:
-            return courseModel.findAll();
+            return courseModel.findAll({ semesterId });
         case ROLES.LECTURER:
-            return courseModel.findByLecturer(user.id);
+            return courseModel.findByLecturer(user.id, { semesterId });
         case ROLES.STUDENT:
-            return courseModel.findByStudent(user.id);
+            return courseModel.findByStudent(user.id, { semesterId });
         default:
             throw new AppError('You do not have permission to perform this action', 403);
     }
@@ -118,7 +133,7 @@ const getCourse = async (user, courseId) => {
     return course;
 };
 
-const updateCourse = async (user, courseId, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
+const updateCourse = async (user, courseId, { code, name, semesterId, lecturerId, defaultClassroomId, totalSessions, maxAbsences }) => {
     await getManageableCourse(user, courseId);
 
     if (lecturerId !== undefined) {
@@ -131,6 +146,13 @@ const updateCourse = async (user, courseId, { code, name, lecturerId, defaultCla
         }
     }
 
+    if (semesterId != null) {
+        const sem = await semesterModel.findById(semesterId);
+        if (!sem) {
+            throw new AppError('Học kỳ được chọn không tồn tại trên hệ thống', 400);
+        }
+    }
+
     if (defaultClassroomId != null) {
         const room = await classroomModel.findById(defaultClassroomId);
         if (!room) {
@@ -139,7 +161,7 @@ const updateCourse = async (user, courseId, { code, name, lecturerId, defaultCla
     }
 
     try {
-        await courseModel.update(courseId, { code, name, lecturerId, defaultClassroomId, totalSessions, maxAbsences });
+        await courseModel.update(courseId, { code, name, semesterId, lecturerId, defaultClassroomId, totalSessions, maxAbsences });
     } catch (err) {
         handleDuplicateCode(err);
     }

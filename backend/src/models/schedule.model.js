@@ -10,6 +10,11 @@ const BASE_SELECT = `
            cs.course_id,
            c.code AS course_code,
            c.name AS course_name,
+           c.semester_id,
+           sem.code AS semester_code,
+           sem.name AS semester_name,
+           sem.academic_year AS semester_academic_year,
+           sem.is_current AS semester_is_current,
            c.total_sessions,
            c.max_absences,
            c.lecturer_id,
@@ -48,6 +53,7 @@ const BASE_SELECT = `
            )::int AS next_session_number
     FROM course_schedules cs
     JOIN courses c ON c.id = cs.course_id
+    LEFT JOIN semesters sem ON sem.id = c.semester_id
     LEFT JOIN users u ON u.id = c.lecturer_id
     LEFT JOIN classrooms cl ON cl.id = cs.classroom_id
     LEFT JOIN LATERAL (
@@ -69,6 +75,7 @@ const BASE_SELECT = `
 
 const findAll = async ({
     courseId,
+    semesterId,
     classroomId,
     lecturerId,
     studentId,
@@ -83,6 +90,11 @@ const findAll = async ({
     if (courseId) {
         values.push(courseId);
         conditions.push(`cs.course_id = $${values.length}`);
+    }
+
+    if (semesterId) {
+        values.push(semesterId);
+        conditions.push(`c.semester_id = $${values.length}`);
     }
 
     if (classroomId) {
@@ -146,7 +158,7 @@ const getVietnamTodayMeta = async () => {
     return rows[0];
 };
 
-const findToday = async ({ lecturerId = null, studentId = null } = {}) => {
+const findToday = async ({ lecturerId = null, studentId = null, semesterId = undefined } = {}) => {
     const conditions = [
         'cs.is_active = TRUE',
         `cs.day_of_week = EXTRACT(ISODOW FROM ${VN_NOW_EXPR})::int`,
@@ -154,6 +166,13 @@ const findToday = async ({ lecturerId = null, studentId = null } = {}) => {
         `(cs.effective_to IS NULL OR cs.effective_to >= ${VN_NOW_EXPR}::date)`,
     ];
     const values = [];
+
+    if (semesterId && semesterId !== 'ALL') {
+        values.push(Number(semesterId));
+        conditions.push(`c.semester_id = $${values.length}`);
+    } else if (semesterId === undefined) {
+        conditions.push('(c.semester_id IS NULL OR sem.is_current = TRUE)');
+    }
 
     if (lecturerId) {
         values.push(lecturerId);
@@ -196,6 +215,10 @@ const findToday = async ({ lecturerId = null, studentId = null } = {}) => {
                cs.course_id,
                c.code AS course_code,
                c.name AS course_name,
+               c.semester_id,
+               sem.code AS semester_code,
+               sem.name AS semester_name,
+               sem.academic_year AS semester_academic_year,
                c.total_sessions,
                c.max_absences,
                c.lecturer_id,
@@ -237,6 +260,7 @@ const findToday = async ({ lecturerId = null, studentId = null } = {}) => {
                ${studentJoin}
         FROM course_schedules cs
         JOIN courses c ON c.id = cs.course_id
+        LEFT JOIN semesters sem ON sem.id = c.semester_id
         LEFT JOIN users u ON u.id = c.lecturer_id
         LEFT JOIN classrooms cl ON cl.id = cs.classroom_id
         LEFT JOIN LATERAL (
@@ -289,6 +313,7 @@ const findById = async (id, db = pool) => {
  */
 const findOverlappingSchedules = async ({
     courseId,
+    semesterId = null,
     classroomId = null,
     lecturerId = null,
     dayOfWeek,
@@ -298,7 +323,7 @@ const findOverlappingSchedules = async ({
     effectiveTo = null,
     excludeId = null,
 }) => {
-    const values = [dayOfWeek, startTime, endTime, effectiveFrom, effectiveTo, courseId];
+    const values = [dayOfWeek, startTime, endTime, effectiveFrom, effectiveTo, courseId, semesterId];
     const matchClauses = ['cs.course_id = $6'];
 
     if (classroomId) {
@@ -322,6 +347,7 @@ const findOverlappingSchedules = async ({
                cs.course_id,
                c.code AS course_code,
                c.name AS course_name,
+               c.semester_id,
                c.lecturer_id,
                u.username AS lecturer_username,
                u.full_name AS lecturer_full_name,
@@ -340,6 +366,7 @@ const findOverlappingSchedules = async ({
         LEFT JOIN users u ON u.id = c.lecturer_id
         LEFT JOIN classrooms cl ON cl.id = cs.classroom_id
         WHERE cs.is_active = TRUE
+          AND c.semester_id IS NOT DISTINCT FROM $7
           AND cs.day_of_week = $1
           AND cs.start_time < $3::time
           AND cs.end_time > $2::time

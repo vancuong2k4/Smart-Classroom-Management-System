@@ -58,6 +58,7 @@ const verifyNoConflicts = async ({
 }) => {
     const overlaps = await scheduleModel.findOverlappingSchedules({
         courseId: course.id,
+        semesterId: course.semester_id ?? null,
         classroomId,
         lecturerId: course.lecturer_id,
         dayOfWeek,
@@ -94,9 +95,9 @@ const listSchedules = async (user, filters = {}) => {
     return scheduleModel.findAll(queryFilters);
 };
 
-const getTodaySchedules = async (user) => {
+const getTodaySchedules = async (user, { semesterId } = {}) => {
     const meta = await scheduleModel.getVietnamTodayMeta();
-    const filter = {};
+    const filter = { semesterId };
 
     if (user.role === ROLES.LECTURER) {
         filter.lecturerId = user.id;

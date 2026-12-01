@@ -22,6 +22,10 @@ export type ScheduleItem = {
   course_id: number;
   course_code: string;
   course_name: string;
+  semester_id?: number | null;
+  semester_name?: string | null;
+  semester_academic_year?: string | null;
+  semester_is_current?: boolean;
   lecturer_username: string | null;
   lecturer_full_name?: string | null;
   classroom_id: number | null;
@@ -45,6 +49,14 @@ export type ScheduleItem = {
   today_session_status?: string | null;
   time_state?: 'UPCOMING' | 'ONGOING' | 'FINISHED';
   my_attendance_status?: string | null;
+};
+
+type Semester = {
+  id: number;
+  code: string;
+  name: string;
+  academic_year: string;
+  is_current: boolean;
 };
 
 type TodayMeta = {
@@ -110,6 +122,8 @@ export default function TimetableScreen({
 }) {
   const [viewMode, setViewMode] = useState<'today' | 'week'>('today');
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [semesterFilter, setSemesterFilter] = useState<'CURRENT' | 'ALL' | number>('CURRENT');
+  const [semesters, setSemesters] = useState<Semester[]>([]);
   const [todayMeta, setTodayMeta] = useState<TodayMeta | null>(null);
   const [todaySchedules, setTodaySchedules] = useState<ScheduleItem[]>([]);
   const [weeklySchedules, setWeeklySchedules] = useState<ScheduleItem[]>([]);
@@ -129,12 +143,14 @@ export default function TimetableScreen({
       Promise.all([
         fetchAuthorized('/schedules/today', controller.signal),
         fetchAuthorized('/schedules', controller.signal),
+        fetchAuthorized('/semesters', controller.signal).catch(() => ({ semesters: [] })),
       ])
-        .then(([todayData, weekData]) => {
+        .then(([todayData, weekData, semData]) => {
           if (!active) return;
           setTodayMeta(todayData?.today ?? null);
           setTodaySchedules(Array.isArray(todayData?.schedules) ? todayData.schedules : []);
           setWeeklySchedules(Array.isArray(weekData?.schedules) ? weekData.schedules : []);
+          setSemesters(Array.isArray(semData?.semesters) ? semData.semesters : []);
         })
         .catch((err) => {
           if (!active) return;
@@ -159,10 +175,25 @@ export default function TimetableScreen({
     }, [revision])
   );
 
+  const currentSemester = semesters.find((sem) => sem.is_current) || semesters[0] || null;
+  const activeSemesterTargetId =
+    semesterFilter === 'CURRENT'
+      ? currentSemester?.id ?? null
+      : semesterFilter === 'ALL'
+        ? null
+        : semesterFilter;
+
+  const semesterFilteredWeekly =
+    activeSemesterTargetId === null
+      ? weeklySchedules
+      : weeklySchedules.filter(
+          (item) => item.semester_id === activeSemesterTargetId || item.semester_id == null
+        );
+
   const visibleWeekly =
     selectedDay === null
-      ? weeklySchedules
-      : weeklySchedules.filter((item) => item.day_of_week === selectedDay);
+      ? semesterFilteredWeekly
+      : semesterFilteredWeekly.filter((item) => item.day_of_week === selectedDay);
 
   const renderScheduleCard = (item: ScheduleItem, isTodayContext: boolean) => {
     const isLive = Boolean(item.active_session_id);
@@ -319,10 +350,40 @@ export default function TimetableScreen({
             style={[st.segmentBtn, viewMode === 'week' && st.segmentBtnActive]}
           >
             <Text style={[st.segmentText, viewMode === 'week' && st.segmentTextActive]}>
-              Cả tuần ({weeklySchedules.length})
+              Cả tuần ({semesterFilteredWeekly.length})
             </Text>
           </Pressable>
         </View>
+
+        {/* Bộ lọc Học kỳ khi xem Cả tuần (nếu có nhiều hơn 1 học kỳ) */}
+        {viewMode === 'week' && semesters.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.dayScroll}>
+            <Pressable
+              onPress={() => setSemesterFilter('ALL')}
+              style={[st.dayFilterChip, semesterFilter === 'ALL' && st.dayFilterChipActive]}
+            >
+              <Text style={[st.dayFilterText, semesterFilter === 'ALL' && st.dayFilterTextActive]}>
+                Tất cả kỳ
+              </Text>
+            </Pressable>
+            {semesters.map((sem) => {
+              const isSelected =
+                semesterFilter === sem.id ||
+                (semesterFilter === 'CURRENT' && currentSemester?.id === sem.id);
+              return (
+                <Pressable
+                  key={`wk-sem-${sem.id}`}
+                  onPress={() => setSemesterFilter(sem.is_current ? 'CURRENT' : sem.id)}
+                  style={[st.dayFilterChip, isSelected && st.dayFilterChipActive]}
+                >
+                  <Text style={[st.dayFilterText, isSelected && st.dayFilterTextActive]}>
+                    {sem.name} ({sem.academic_year})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {/* Day filter chips khi xem Cả tuần */}
         {viewMode === 'week' ? (

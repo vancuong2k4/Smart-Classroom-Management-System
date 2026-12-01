@@ -43,6 +43,15 @@ const parseDefaultClassroomId = (classroomId) => {
     return n;
 };
 
+const parseSemesterId = (semesterId) => {
+    if (semesterId === null || semesterId === '') return null;
+    const n = Number(semesterId);
+    if (!Number.isInteger(n) || n <= 0) {
+        throw new AppError('semester_id must be a positive integer or null', 400);
+    }
+    return n;
+};
+
 const parseTotalSessions = (val, isRequired = false) => {
     if (val === undefined || val === null) {
         return isRequired ? 10 : undefined;
@@ -68,6 +77,7 @@ const parseMaxAbsences = (val, isRequired = false) => {
 const validateCreateCourse = (req, res, next) => {
     const rawLecturerId = req.body?.lecturer_id !== undefined ? req.body.lecturer_id : req.body?.lecturerId;
     const rawClassroomId = req.body?.default_classroom_id !== undefined ? req.body.default_classroom_id : req.body?.defaultClassroomId;
+    const rawSemesterId = req.body?.semester_id !== undefined ? req.body.semester_id : req.body?.semesterId;
     const rawTotalSessions = req.body?.total_sessions !== undefined ? req.body.total_sessions : req.body?.totalSessions;
     const rawMaxAbsences = req.body?.max_absences !== undefined ? req.body.max_absences : req.body?.maxAbsences;
     const { code, name } = req.body || {};
@@ -75,6 +85,7 @@ const validateCreateCourse = (req, res, next) => {
     req.body = {
         code: parseCode(code),
         name: parseName(name),
+        semesterId: rawSemesterId === undefined ? undefined : parseSemesterId(rawSemesterId),
         lecturerId: rawLecturerId === undefined ? undefined : parseLecturerId(rawLecturerId),
         defaultClassroomId: rawClassroomId === undefined ? undefined : parseDefaultClassroomId(rawClassroomId),
         totalSessions: parseTotalSessions(rawTotalSessions, true),
@@ -86,17 +97,19 @@ const validateCreateCourse = (req, res, next) => {
 const validateUpdateCourse = (req, res, next) => {
     const rawLecturerId = req.body?.lecturer_id !== undefined ? req.body.lecturer_id : req.body?.lecturerId;
     const rawClassroomId = req.body?.default_classroom_id !== undefined ? req.body.default_classroom_id : req.body?.defaultClassroomId;
+    const rawSemesterId = req.body?.semester_id !== undefined ? req.body.semester_id : req.body?.semesterId;
     const rawTotalSessions = req.body?.total_sessions !== undefined ? req.body.total_sessions : req.body?.totalSessions;
     const rawMaxAbsences = req.body?.max_absences !== undefined ? req.body.max_absences : req.body?.maxAbsences;
     const { code, name } = req.body || {};
 
-    if (code === undefined && name === undefined && rawLecturerId === undefined && rawClassroomId === undefined && rawTotalSessions === undefined && rawMaxAbsences === undefined) {
-        throw new AppError('At least one of code, name, lecturer_id, default_classroom_id, total_sessions, max_absences is required', 400);
+    if (code === undefined && name === undefined && rawSemesterId === undefined && rawLecturerId === undefined && rawClassroomId === undefined && rawTotalSessions === undefined && rawMaxAbsences === undefined) {
+        throw new AppError('At least one of code, name, semester_id, lecturer_id, default_classroom_id, total_sessions, max_absences is required', 400);
     }
 
     req.body = {
         code: code === undefined ? undefined : parseCode(code),
         name: name === undefined ? undefined : parseName(name),
+        semesterId: rawSemesterId === undefined ? undefined : parseSemesterId(rawSemesterId),
         lecturerId: rawLecturerId === undefined ? undefined : parseLecturerId(rawLecturerId),
         defaultClassroomId: rawClassroomId === undefined ? undefined : parseDefaultClassroomId(rawClassroomId),
         totalSessions: parseTotalSessions(rawTotalSessions, false),
