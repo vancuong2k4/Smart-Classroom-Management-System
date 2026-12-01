@@ -45,7 +45,11 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem('accessToken');
       localStorage.removeItem('user');
       if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+        if (window.location.pathname === '/checkin') {
+          window.location.reload();
+        } else {
+          window.location.href = '/login';
+        }
       }
     }
     return Promise.reject(error);

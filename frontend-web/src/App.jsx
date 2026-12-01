@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import Layout from './components/Layout';
 import SemesterProvider from './context/SemesterProvider';
 import Login from './pages/Login';
+import StudentCheckin from './pages/StudentCheckin';
 import Courses from './pages/Courses';
 import QRProjector from './pages/QRProjector';
 import Statistics from './pages/Statistics';
@@ -16,12 +17,26 @@ import Timetable from './pages/Timetable';
 import Semesters from './pages/Semesters';
 
 // Component Bảo vệ Tuyến đường (Chặn người dùng chưa đăng nhập)
-function ProtectedRoute({ token, children }) {
+function getCurrentRole() {
+  try {
+    return String(
+      JSON.parse(localStorage.getItem('user'))?.role || ''
+    ).toUpperCase();
+  } catch {
+    return '';
+  }
+}
+
+function ProtectedRoute({ token, children, staffOnly = false }) {
   const location = useLocation();
 
   if (!token) {
     // Chuyển hướng về trang login và lưu trạng thái trang đích
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (staffOnly && getCurrentRole() === 'STUDENT') {
+    return <Navigate to="/checkin" replace />;
   }
 
   return children;
@@ -30,7 +45,7 @@ function ProtectedRoute({ token, children }) {
 // Component Chặn truy cập trang Login nếu đã đăng nhập có Token
 function PublicOnlyRoute({ token, children }) {
   if (token) {
-    return <Navigate to="/courses" replace />;
+    return <Navigate to={getCurrentRole() === "STUDENT" ? "/checkin" : "/courses"} replace />;
   }
 
   return children;
@@ -67,6 +82,7 @@ function App() {
   // Hàm xử lý đăng xuất
   const handleLogout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('accessToken');
     localStorage.removeItem('user');
     setToken(null);
   };
@@ -101,7 +117,7 @@ function App() {
           <Route
             path="/"
             element={
-              <ProtectedRoute token={token}>
+              <ProtectedRoute token={token} staffOnly>
                 <Layout onLogout={handleLogout} />
               </ProtectedRoute>
             }
@@ -137,6 +153,14 @@ function App() {
           </Route>
 
           {/* Bắt mọi đường dẫn không hợp lệ chuyển về trang chính */}
+          <Route
+            path="/checkin"
+            element={
+              <ProtectedRoute token={token}>
+                <StudentCheckin onLogout={handleLogout} />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

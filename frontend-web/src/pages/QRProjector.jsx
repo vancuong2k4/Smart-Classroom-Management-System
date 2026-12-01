@@ -25,6 +25,7 @@ function QRProjector() {
   const [isSessionActive, setIsSessionActive] = useState(false);
   const [currentSession, setCurrentSession] = useState(null);
   const [qrToken, setQrToken] = useState('');
+  const [webQrMode, setWebQrMode] = useState(false);
   const [countdown, setCountdown] = useState(10);
   const [sessionTimeLeft, setSessionTimeLeft] = useState(15 * 60);
   const [scannedStudents, setScannedStudents] = useState([]);
@@ -1036,7 +1037,14 @@ function QRProjector() {
 
               <div style={{ padding: '16px', backgroundColor: '#ffffff', border: '3px solid #0068ff', borderRadius: '20px', boxShadow: '0 8px 24px rgba(0,104,255,0.15)', marginBottom: '16px' }}>
                 {qrToken && countdown > 0 ? (
-                  <QRCodeSVG value={qrToken} size={220} level="H" includeMargin={true} />
+                  <QRCodeSVG
+                      value={webQrMode
+                        ? `${window.location.origin}/checkin#token=${encodeURIComponent(qrToken)}`
+                        : qrToken}
+                      size={220}
+                      level="H"
+                      includeMargin={true}
+                    />
                 ) : (
                   <div style={{ width: '220px', height: '220px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#0068ff' }}>
                     <Loader2 size={32} className="animate-spin" />
@@ -1045,7 +1053,35 @@ function QRProjector() {
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '8px' }}>
+              <div className="flex gap-2 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => setWebQrMode(false)}
+                    className={`rounded-lg px-3 py-2 text-sm ${!webQrMode ? 'bg-blue-600 text-white' : 'bg-slate-100'}`}
+                  >
+                    Mobile QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWebQrMode(true)}
+                    className={`rounded-lg px-3 py-2 text-sm ${webQrMode ? 'bg-blue-600 text-white' : 'bg-slate-100'}`}
+                  >
+                    Web QR
+                  </button>
+                </div>
+
+                {webQrMode && qrToken && countdown > 0 && (
+                  <a
+                    href={`/checkin#token=${encodeURIComponent(qrToken)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mb-3 text-xs text-blue-600 underline"
+                  >
+                    Mở liên kết điểm danh Web
+                  </a>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#081c36', fontWeight: '600' }}>
                   <RefreshCw size={16} style={{ color: '#0068ff' }} />
                   Đổi mã trong: <span style={{ color: '#0068ff', fontSize: '16px' }}>{countdown}s</span>

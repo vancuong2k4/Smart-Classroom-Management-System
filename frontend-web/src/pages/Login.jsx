@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { GraduationCap, User, Lock, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 
 function Login({ onLoginSuccess }) {
   const navigate = useNavigate();
-  const [username, setUsername] = useState('gv_nguyenan');
-  const [password, setPassword] = useState('123456');
+  const location = useLocation();
+  const from = location.state?.from;
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -26,6 +28,12 @@ function Login({ onLoginSuccess }) {
         throw new Error(response.data?.message || response?.message || 'Không nhận được thông tin xác thực từ hệ thống.');
       }
 
+      if (!userData?.role) {
+        throw new Error('Khong nhan duoc vai tro tai khoan.');
+      }
+
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
       localStorage.setItem('token', token);
       if (userData) {
         localStorage.setItem('user', JSON.stringify(userData));
@@ -34,7 +42,13 @@ function Login({ onLoginSuccess }) {
       if (onLoginSuccess) {
         onLoginSuccess(token);
       }
-      navigate('/courses', { replace: true });
+      if (from?.pathname === '/checkin') {
+        navigate('/checkin' + (from.hash || ''), { replace: true });
+      } else if (String(userData?.role).toUpperCase() === 'STUDENT') {
+        navigate('/checkin', { replace: true });
+      } else {
+        navigate('/courses', { replace: true });
+      }
     } catch (err) {
       console.error('Đăng nhập thất bại:', err);
       const message =
@@ -72,7 +86,7 @@ function Login({ onLoginSuccess }) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[#081c36]">
-              Tên đăng nhập / Mã giảng viên
+              Tên đăng nhập / Mã sinh viên / Mã giảng viên
             </label>
             <div className="relative flex items-center">
               <User size={18} className="absolute left-3 text-[#7589a3]" />
@@ -81,7 +95,7 @@ function Login({ onLoginSuccess }) {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập mã giảng viên hoặc email..."
+                placeholder="Nhập tên đăng nhập..."
                 className="w-full rounded-xl border border-[#e1e4e8] bg-[#f5f7fb] py-2.5 pl-10 pr-4 text-sm text-[#081c36] outline-none transition-all focus:border-[#0068ff] focus:bg-white focus:ring-2 focus:ring-[#0068ff]/20"
               />
             </div>
@@ -125,7 +139,7 @@ function Login({ onLoginSuccess }) {
         </form>
 
         <div className="mt-8 text-center border-t border-[#e1e4e8] pt-4">
-          <p className="text-[11px] text-[#7589a3]">Chỉ dành cho Cán bộ & Giảng viên nhà trường</p>
+          <p className="text-[11px] text-[#7589a3]">Dành cho Cán bộ, Giảng viên và Sinh viên</p>
         </div>
       </div>
     </div>
